@@ -1,0 +1,343 @@
+use libsql::{params, Builder, Connection, Database};
+use serde::{Deserialize, Serialize};
+use std::{collections::HashMap, path::PathBuf, time::Duration};
+use tokio::sync::Mutex;
+
+pub struct Store {
+    pub config_paths: Vec<PathBuf>,
+    connection: Mutex<Option<Repository>>,
+}
+
+#[cfg(test)]
+mod live_tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "Requires a configured Turso database; creates and removes a temporary project"]
+    fn turso_round_trip() {
+        tauri::async_runtime::block_on(async {
+            let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .parent()
+                .unwrap()
+                .to_path_buf();
+            let store = Store::new(vec![root.join(".env")]);
+            let marker = format!(
+                "BetterChat connection check {}",
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            );
+            let _initial = store
+                .load(None)
+                .await
+                .expect("Turso connection and schema migration failed");
+            let created = store
+                .load(Some(Change::CreateProject {
+                    name: marker.clone(),
+                }))
+                .await
+                .expect("Turso project creation failed");
+            let project_id = created
+                .projects
+                .iter()
+                .find(|p| p.name == marker)
+                .expect("Created project was not returned")
+                .id;
+            let result: Result<(), String> = async {
+                let data = store
+                    .load(Some(Change::CreateFolder {
+                        project_id,
+                        parent_id: None,
+                        name: "Parent".into(),
+                    }))
+                    .await?;
+                let parent = data
+                    .folders
+                    .iter()
+                    .find(|f| f.project_id == project_id && f.name == "Parent")
+                    .ok_or("Parent folder was not stored")?
+                    .id;
+                let data = store
+                    .load(Some(Change::CreateFolder {
+                        project_id,
+                        parent_id: Some(parent),
+                        name: "Child".into(),
+                    }))
+                    .await?;
+                let child = data
+                    .folders
+                    .iter()
+                    .find(|f| f.project_id == project_id && f.parent_id == Some(parent))
+                    .ok_or("Nested folder was not stored")?
+                    .id;
+                if store
+                    .load(Some(Change::MoveFolder {
+                        id: parent,
+                        parent_id: Some(child),
+                    }))
+                    .await
+                    .is_ok()
+                {
+                    return Err("Database allowed a cyclic folder move".into());
+                }
+                let data = store
+                    .load(Some(Change::RenameFolder {
+                        id: child,
+                        name: "Renamed child".into(),
+                    }))
+                    .await?;
+                if !data
+                    .folders
+                    .iter()
+                    .any(|f| f.id == child && f.name == "Renamed child")
+                {
+                    return Err("Folder rename was not persisted".into());
+                }
+                let data = store
+                    .load(Some(Change::MoveFolder {
+                        id: child,
+                        parent_id: None,
+                    }))
+                    .await?;
+                if !data
+                    .folders
+                    .iter()
+                    .any(|f| f.id == child && f.parent_id.is_none())
+                {
+                    return Err("Folder move was not persisted".into());
+                }
+                // A new backend instance verifies that data is coming from Turso.
+                let reopened = Store::new(store.config_paths.clone()).load(None).await?;
+                if !reopened.folders.iter().any(|f| f.id == child) {
+                    return Err("Folder did not survive reconnecting".into());
+                }
+                Ok(())
+            }
+            .await;
+            // Delete only the exact temporary project created by this test.
+            let cleaned = store
+                .load(Some(Change::DeleteProject { id: project_id }))
+                .await
+                .expect("Temporary test project cleanup failed");
+            assert!(!cleaned.folders.iter().any(|f| f.project_id == project_id));
+            assert!(!cleaned.projects.iter().any(|p| p.id == project_id));
+            result.expect("Live Turso folder verification failed");
+        });
+    }
+}
+
+struct Repository {
+    _database: Database,
+    connection: Connection,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    id: i64,
+    name: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Folder {
+    id: i64,
+    project_id: i64,
+    parent_id: Option<i64>,
+    name: String,
+}
+
+#[derive(Serialize)]
+pub struct Workspace {
+    projects: Vec<Project>,
+    folders: Vec<Folder>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Change {
+    CreateProject {
+        name: String,
+    },
+    RenameProject {
+        id: i64,
+        name: String,
+    },
+    DeleteProject {
+        id: i64,
+    },
+    CreateFolder {
+        project_id: i64,
+        parent_id: Option<i64>,
+        name: String,
+    },
+    RenameFolder {
+        id: i64,
+        name: String,
+    },
+    MoveFolder {
+        id: i64,
+        parent_id: Option<i64>,
+    },
+    DeleteFolder {
+        id: i64,
+    },
+}
+
+fn database_error(error: libsql::Error) -> String {
+    // Never return transport details: URLs/headers may contain credentials.
+    let message = error.to_string();
+    for safe in [
+        "Parent folder must belong to the same project",
+        "A folder cannot be moved inside itself or its descendants",
+        "Folders cannot move between projects",
+        "Project does not exist",
+    ] {
+        if message.contains(safe) {
+            return safe.into();
+        }
+    }
+    if message.contains("UNIQUE constraint") {
+        return "That name already exists here. Choose another name.".into();
+    }
+    "Turso request failed. Check your connection, database URL, and read/write token, then retry."
+        .into()
+}
+
+fn name(value: String) -> Result<String, String> {
+    let value = value.trim();
+    if value.is_empty() || value.chars().count() > 120 || value.chars().any(char::is_control) {
+        return Err("Use a name between 1 and 120 characters, without control characters.".into());
+    }
+    Ok(value.to_string())
+}
+
+impl Store {
+    pub fn new(config_paths: Vec<PathBuf>) -> Self {
+        Self {
+            config_paths,
+            connection: Mutex::new(None),
+        }
+    }
+
+    async fn connect(&self) -> Result<Repository, String> {
+        let mut settings = HashMap::new();
+        for path in &self.config_paths {
+            if !path.exists() {
+                continue;
+            }
+            let entries = dotenvy::from_path_iter(path)
+                .map_err(|_| "Could not read database configuration.".to_string())?;
+            for entry in entries {
+                let (key, value) =
+                    entry.map_err(|_| "Invalid database configuration file.".to_string())?;
+                settings.insert(key, value);
+            }
+        }
+        let setting = |key: &str| {
+            std::env::var(key)
+                .ok()
+                .or_else(|| settings.get(key).cloned())
+                .filter(|s| !s.trim().is_empty())
+        };
+        let missing =
+            "Connect Turso: set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in .env, then click Retry.";
+        let url = setting("TURSO_DATABASE_URL").ok_or(missing)?;
+        let token = setting("TURSO_AUTH_TOKEN").ok_or(missing)?;
+        let parsed = tauri::Url::parse(&url).map_err(|_| "Invalid TURSO_DATABASE_URL.")?;
+        if !matches!(parsed.scheme(), "libsql" | "https")
+            || parsed.host_str().is_none()
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+        {
+            return Err(
+                "Use a libsql:// or https:// Turso database URL without embedded credentials."
+                    .into(),
+            );
+        }
+        let database = Builder::new_remote(url, token)
+            .build()
+            .await
+            .map_err(database_error)?;
+        let connection = database.connect().map_err(database_error)?;
+        connection
+            .execute("PRAGMA foreign_keys = ON", ())
+            .await
+            .map_err(database_error)?;
+        connection
+            .execute_transactional_batch(include_str!("../migrations/001_projects.sql"))
+            .await
+            .map_err(database_error)?;
+        Ok(Repository {
+            _database: database,
+            connection,
+        })
+    }
+
+    pub async fn load(&self, change: Option<Change>) -> Result<Workspace, String> {
+        let result = tokio::time::timeout(Duration::from_secs(25), self.request(change)).await
+            .map_err(|_| "Turso took too long to respond. Refresh to check whether your last change was saved.".to_string())
+            .and_then(|result| result);
+        // A cancelled request can leave an HTTP stream/transaction open. Reconnect
+        // after any failure and re-read credentials on the next explicit retry.
+        if result.is_err() {
+            *self.connection.lock().await = None;
+        }
+        result
+    }
+
+    async fn request(&self, change: Option<Change>) -> Result<Workspace, String> {
+        let mut guard = self.connection.lock().await;
+        if guard.is_none() {
+            *guard = Some(self.connect().await?);
+        }
+        let conn = &guard.as_ref().unwrap().connection;
+        if let Some(change) = change {
+            let changed = match change {
+                Change::CreateProject { name: value } => conn.execute("INSERT INTO betterchat_projects(name) VALUES (?)", [name(value)?]).await,
+                Change::RenameProject { id, name: value } => conn.execute("UPDATE betterchat_projects SET name = ? WHERE id = ?", params![name(value)?, id]).await,
+                Change::DeleteProject { id } => conn.execute("DELETE FROM betterchat_projects WHERE id = ?", [id]).await,
+                Change::CreateFolder { project_id, parent_id, name: value } => conn.execute("INSERT INTO betterchat_folders(project_id, parent_id, name) VALUES (?, ?, ?)", params![project_id, parent_id, name(value)?]).await,
+                Change::RenameFolder { id, name: value } => conn.execute("UPDATE betterchat_folders SET name = ? WHERE id = ?", params![name(value)?, id]).await,
+                Change::MoveFolder { id, parent_id } => conn.execute("UPDATE betterchat_folders SET parent_id = ? WHERE id = ?", params![parent_id, id]).await,
+                Change::DeleteFolder { id } => conn.execute("DELETE FROM betterchat_folders WHERE id = ?", [id]).await,
+            }.map_err(database_error)?;
+            if changed == 0 {
+                return Err("This item no longer exists. Refresh your projects.".into());
+            }
+        }
+        let tx = conn.transaction().await.map_err(database_error)?;
+        let mut projects = Vec::new();
+        let mut rows = tx
+            .query(
+                "SELECT id, name FROM betterchat_projects ORDER BY name COLLATE NOCASE, id",
+                (),
+            )
+            .await
+            .map_err(database_error)?;
+        while let Some(row) = rows.next().await.map_err(database_error)? {
+            projects.push(Project {
+                id: row.get(0).map_err(database_error)?,
+                name: row.get(1).map_err(database_error)?,
+            });
+        }
+        let mut folders = Vec::new();
+        let mut rows = tx.query("SELECT id, project_id, parent_id, name FROM betterchat_folders ORDER BY name COLLATE NOCASE, id", ()).await.map_err(database_error)?;
+        while let Some(row) = rows.next().await.map_err(database_error)? {
+            let parent_id = match row.get_value(2).map_err(database_error)? {
+                libsql::Value::Null => None,
+                libsql::Value::Integer(value) => Some(value),
+                _ => return Err("Invalid folder parent in database.".into()),
+            };
+            folders.push(Folder {
+                id: row.get(0).map_err(database_error)?,
+                project_id: row.get(1).map_err(database_error)?,
+                parent_id,
+                name: row.get(3).map_err(database_error)?,
+            });
+        }
+        tx.commit().await.map_err(database_error)?;
+        Ok(Workspace { projects, folders })
+    }
+}

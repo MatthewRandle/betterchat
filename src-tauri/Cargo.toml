@@ -9,7 +9,11 @@ rust-version = "1.77.2"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["unstable"] }
+libsql = { version = "0.10", default-features = false, features = ["remote", "tls"] }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["sync", "time"] }
+dotenvy = "0.15"
 
 [profile.release]
 codegen-units = 1

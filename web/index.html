@@ -3,9 +3,38 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
     <title>BetterChat</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script type="module" src="app.js"></script>
   </head>
   <body>
-    <p>BetterChat opens <a href="https://chatgpt.com/">ChatGPT</a> in its desktop window.</p>
+    <aside class="sidebar" aria-label="BetterChat sidebar">
+      <div class="brand"><span class="brand-icon">b.</span><span>BetterChat<small>Your space to think</small></span></div>
+      <nav class="navigation" aria-label="Main navigation">
+        <button id="chat-nav" class="nav-item active" aria-label="ChatGPT" aria-pressed="true"><span class="nav-icon" aria-hidden="true">◌</span>ChatGPT</button>
+        <button id="projects-nav" class="nav-item" aria-label="Projects" aria-pressed="false"><span class="nav-icon" aria-hidden="true">▦</span>Projects<span class="nav-count" id="project-count" aria-hidden="true"></span></button>
+      </nav>
+      <div class="sidebar-heading"><span>YOUR PROJECTS</span><button id="sidebar-add" class="icon-button" aria-label="New project" title="New project">+</button></div>
+      <div id="project-tree" class="project-tree" aria-label="Project folders"></div>
+      <div class="sidebar-footer"><span class="status-dot"></span><span id="connection-label">Turso workspace</span><button id="sidebar-refresh" class="icon-button" aria-label="Refresh projects" title="Refresh projects">↻</button></div>
+    </aside>
+    <main id="workspace" class="workspace" hidden>
+      <header class="page-top"><span>WORKSPACE</span><button id="refresh" class="button subtle">↻ Refresh</button></header>
+      <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+      <section id="content" class="content" aria-label="Projects"></section>
+    </main>
+    <dialog id="editor">
+      <form id="editor-form">
+        <div class="dialog-heading"><h2 id="dialog-title"></h2><button type="button" id="dialog-close" class="icon-button" aria-label="Close dialog">×</button></div>
+        <p id="dialog-description" class="muted"></p>
+        <label id="name-label" for="item-name">Name</label>
+        <input id="item-name" name="name" maxlength="120" autocomplete="off" />
+        <label id="parent-label" for="parent-folder">Destination folder</label>
+        <select id="parent-folder" name="parent"></select>
+        <p id="dialog-error" class="form-error" role="alert"></p>
+        <div class="dialog-actions"><button type="button" id="dialog-cancel" class="button subtle">Cancel</button><button id="dialog-submit" class="button primary" type="submit">Save</button></div>
+      </form>
+    </dialog>
   </body>
 </html>

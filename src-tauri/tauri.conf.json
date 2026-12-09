@@ -7,15 +7,15 @@
     "frontendDist": "../web"
   },
   "app": {
-    "withGlobalTauri": false,
+    "withGlobalTauri": true,
     "windows": [
       {
         "label": "main",
         "title": "BetterChat",
-        "url": "https://chatgpt.com/",
+        "url": "index.html",
         "width": 1200,
         "height": 850,
-        "minWidth": 480,
+        "minWidth": 860,
         "minHeight": 500,
         "center": true,
         "incognito": false,
@@ -27,7 +27,15 @@
       }
     ],
     "security": {
-      "capabilities": []
+      "capabilities": [
+        {
+          "identifier": "workspace",
+          "description": "Only the bundled workspace can manage BetterChat projects and the ChatGPT view.",
+          "webviews": ["main"],
+          "permissions": ["allow-load-workspace", "allow-change-workspace", "allow-show-chat"]
+        }
+      ],
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'"
     }
   },
   "bundle": {
