@@ -1,0 +1,47 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "BetterChat",
+  "version": "0.1.0",
+  "identifier": "com.betterchat.desktop",
+  "build": {
+    "frontendDist": "../web"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "BetterChat",
+        "url": "https://chatgpt.com/",
+        "width": 1200,
+        "height": 850,
+        "minWidth": 480,
+        "minHeight": 500,
+        "center": true,
+        "incognito": false,
+        "dragDropEnabled": false,
+        "onNewWindow": {
+          "action": "allowTauriWindow",
+          "urls": ["https://**", "about:blank"]
+        }
+      }
+    ],
+    "security": {
+      "capabilities": []
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "shortDescription": "ChatGPT in a lightweight desktop window",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

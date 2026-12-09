@@ -1,0 +1,18 @@
+{
+  "name": "betterchat",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A lightweight Tauri desktop shell for ChatGPT.",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/tauri.mjs dev",
+    "build": "node scripts/tauri.mjs build",
+    "build:app": "node scripts/tauri.mjs build --no-bundle",
+    "tauri": "node scripts/tauri.mjs",
+    "check": "node scripts/cargo.mjs check",
+    "fmt:check": "node scripts/cargo.mjs fmt -- --check"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "~2.13.0"
+  }
+}
