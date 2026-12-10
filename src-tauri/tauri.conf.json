@@ -32,7 +32,23 @@
           "identifier": "workspace",
           "description": "Only the bundled workspace can manage BetterChat projects and the ChatGPT view.",
           "webviews": ["main"],
-          "permissions": ["allow-load-workspace", "allow-change-workspace", "allow-show-chat"]
+          "permissions": ["allow-load-workspace", "allow-change-workspace", "allow-show-chat", "allow-open-chat", "allow-task-command", "allow-start-task-chat", "allow-resume-task-chat", "allow-mcp-status", "allow-connection-command"]
+        },
+        {
+          "identifier": "chatgpt-move-request",
+          "description": "ChatGPT can only request the local move-chat picker; no database access.",
+          "local": false,
+          "webviews": ["chatgpt"],
+          "remote": { "urls": ["https://chatgpt.com/*"] },
+          "permissions": ["allow-request-chat-move"]
+        },
+        {
+          "identifier": "task-chat-handoff",
+          "description": "Each task window can claim only its own saved handoff and report its own chat URL.",
+          "local": false,
+          "webviews": ["task-chat-*"],
+          "remote": { "urls": ["https://chatgpt.com/*"] },
+          "permissions": ["allow-task-handoff", "allow-task-handoff-result", "allow-request-chat-move"]
         }
       ],
       "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; frame-src 'none'; base-uri 'none'"

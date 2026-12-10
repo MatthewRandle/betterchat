@@ -10,14 +10,21 @@
   </head>
   <body>
     <aside class="sidebar" aria-label="BetterChat sidebar">
-      <div class="brand"><span class="brand-icon">b.</span><span>BetterChat<small>Your space to think</small></span></div>
-      <nav class="navigation" aria-label="Main navigation">
-        <button id="chat-nav" class="nav-item active" aria-label="ChatGPT" aria-pressed="true"><span class="nav-icon" aria-hidden="true">◌</span>ChatGPT</button>
-        <button id="projects-nav" class="nav-item" aria-label="Projects" aria-pressed="false"><span class="nav-icon" aria-hidden="true">▦</span>Projects<span class="nav-count" id="project-count" aria-hidden="true"></span></button>
-      </nav>
-      <div class="sidebar-heading"><span>YOUR PROJECTS</span><button id="sidebar-add" class="icon-button" aria-label="New project" title="New project">+</button></div>
-      <div id="project-tree" class="project-tree" aria-label="Project folders"></div>
-      <div class="sidebar-footer"><span class="status-dot"></span><span id="connection-label">Turso workspace</span><button id="sidebar-refresh" class="icon-button" aria-label="Refresh projects" title="Refresh projects">↻</button></div>
+      <div class="project-switcher">
+        <button id="project-switcher" class="project-switcher-button" aria-label="Change project" aria-haspopup="menu" aria-controls="project-menu" aria-expanded="false">
+          <span id="current-project-icon" class="project-symbol" aria-hidden="true">·</span>
+          <span id="current-project-name" class="truncate">Loading projects…</span>
+          <span class="switcher-chevron" aria-hidden="true">⌄</span>
+        </button>
+        <div id="project-menu" class="project-menu" role="menu" aria-label="Switch project" hidden>
+          <div id="project-options" role="group" aria-label="Projects"></div>
+          <button id="sidebar-add" class="project-menu-create" role="menuitem"><span aria-hidden="true">+</span> New project</button>
+        </div>
+      </div>
+      <div class="tree-toolbar"><button id="project-browser" aria-label="Browse current project">Project files</button><button id="sidebar-add-folder" class="icon-button" aria-label="New folder in current project" title="New folder">+</button></div>
+      <div id="sidebar-notice" class="sidebar-notice" role="status" hidden></div>
+      <div class="tree-scroll"><div id="project-tree" class="project-tree" role="tree" aria-label="Project files"></div><p id="tree-empty" class="sidebar-hint" hidden></p></div>
+      <div class="sidebar-footer"><button id="chat-nav" class="sidebar-chat" aria-label="ChatGPT" aria-pressed="true"><span aria-hidden="true">◌</span> ChatGPT</button><span id="connection-label" class="sr-only" aria-live="polite">Turso workspace</span><button id="mcp-connection" class="sidebar-chat" title="MCP connection">MCP</button><button id="sidebar-refresh" class="icon-button" aria-label="Refresh projects" title="Refresh projects">↻</button></div>
     </aside>
     <main id="workspace" class="workspace" hidden>
       <header class="page-top"><span>WORKSPACE</span><button id="refresh" class="button subtle">↻ Refresh</button></header>
@@ -35,6 +42,64 @@
         <p id="dialog-error" class="form-error" role="alert"></p>
         <div class="dialog-actions"><button type="button" id="dialog-cancel" class="button subtle">Cancel</button><button id="dialog-submit" class="button primary" type="submit">Save</button></div>
       </form>
+    </dialog>
+    <dialog id="chat-picker" aria-labelledby="chat-picker-title">
+      <form id="chat-picker-form">
+        <div class="dialog-heading"><h2 id="chat-picker-title">Move chat to project</h2><button type="button" id="chat-picker-close" class="icon-button" aria-label="Close chat picker">×</button></div>
+        <p id="chat-picker-name" class="muted"></p>
+        <label for="chat-project">Project</label>
+        <select id="chat-project" required></select>
+        <div id="chat-folder-field" hidden>
+          <label for="chat-folder">Folder</label>
+          <select id="chat-folder"></select>
+          <p class="muted">Choose a folder, or keep the chat at the project root.</p>
+        </div>
+        <p id="chat-picker-error" class="form-error" role="alert"></p>
+        <div class="dialog-actions"><button type="button" id="chat-picker-cancel" class="button subtle">Cancel</button><button id="chat-picker-submit" class="button primary" type="submit" disabled>Move chat</button></div>
+      </form>
+    </dialog>
+    <dialog id="task-editor" aria-labelledby="task-editor-title">
+      <form id="task-editor-form">
+        <div class="dialog-heading"><h2 id="task-editor-title">New task</h2><button type="button" data-close-task-editor class="icon-button" aria-label="Close task editor">×</button></div>
+        <p class="muted">Save enough context for a fresh chat to continue the work.</p>
+        <label for="task-title">Task title</label><input id="task-title" maxlength="200" required />
+        <label for="task-description">Objective</label><textarea id="task-description" maxlength="12000" rows="3" required></textarea>
+        <label for="task-context">Planning context</label><textarea id="task-context" maxlength="24000" rows="5" required></textarea>
+        <label for="task-criteria">Acceptance criteria (one per line)</label><textarea id="task-criteria" maxlength="12000" rows="3" required></textarea>
+        <details><summary>Decisions, constraints and references</summary>
+          <label for="task-decisions">Decisions (one per line)</label><textarea id="task-decisions" rows="2"></textarea>
+          <label for="task-constraints">Constraints (one per line)</label><textarea id="task-constraints" rows="2"></textarea>
+          <label for="task-references">References (one per line)</label><textarea id="task-references" rows="2"></textarea>
+          <label for="task-source">Source chat URL (optional)</label><input id="task-source" type="url" placeholder="https://chatgpt.com/c/…" />
+        </details>
+        <p id="task-editor-error" class="form-error" role="alert"></p>
+        <div class="dialog-actions"><button type="button" data-close-task-editor class="button subtle">Cancel</button><button id="task-editor-save" type="submit" class="button primary">Create task</button></div>
+      </form>
+    </dialog>
+    <dialog id="task-progress" aria-labelledby="task-progress-title"><form id="task-progress-form">
+      <h2 id="task-progress-title">Update task progress</h2>
+      <label for="task-status">Status</label><select id="task-status"><option value="todo">To do</option><option value="in_progress">In progress</option><option value="blocked">Blocked</option><option value="done">Done</option><option value="cancelled">Cancelled</option></select>
+      <label for="task-progress-summary">Progress handoff</label><textarea id="task-progress-summary" rows="6" maxlength="12000" placeholder="What is complete, what remains, and what should the next chat know?"></textarea>
+      <p id="task-progress-error" class="form-error" role="alert"></p>
+      <div class="dialog-actions"><button type="button" id="task-progress-cancel" class="button subtle">Cancel</button><button id="task-progress-save" type="submit" class="button primary">Save progress</button></div>
+    </form></dialog>
+    <dialog id="task-handoff-preview" aria-labelledby="task-handoff-title"><h2 id="task-handoff-title">Task handoff</h2><p class="muted">This is the opening context for a new task chat. You can copy it if the website integration is unavailable.</p><textarea id="task-handoff-text" rows="14" readonly aria-label="Task handoff text"></textarea><p id="task-copy-message" class="muted" role="status"></p><div class="dialog-actions"><button id="task-handoff-close" class="button subtle">Close</button><button id="task-handoff-copy" class="button primary">Copy handoff</button></div></dialog>
+    <dialog id="mcp-info" class="connection-dialog" aria-labelledby="mcp-info-title">
+      <div class="dialog-heading"><h2 id="mcp-info-title">Connect ChatGPT</h2><button id="mcp-info-close" class="icon-button" aria-label="Close connection setup">×</button></div>
+      <p class="muted">Turn a plan into tasks, then carry the context into a fresh chat. Set this up once; BetterChat takes care of starting the connection from then on.</p>
+      <p id="connection-helper" class="connection-included">Connection helper included</p>
+      <div id="mcp-info-content" class="connection-status-card" role="status" aria-live="polite"><strong id="connection-state">Checking connection…</strong><p id="connection-message" class="muted"></p><span id="connection-local" class="muted">Checking the local server…</span></div>
+      <section class="connection-step"><span class="connection-number" aria-hidden="true">1</span><div><h3>Authorize your connection</h3><p class="muted">Create or select a tunnel in your OpenAI account, then create a runtime API key with access to it. You only need to do this once.</p><div class="task-actions"><button type="button" class="button subtle small" data-connection-page="tunnels">Open OpenAI Tunnels ↗</button><button type="button" class="button subtle small" data-connection-page="keys">Create runtime key ↗</button></div><details><summary>I can’t see Tunnels in my account</summary><p class="muted">Your OpenAI account or workspace needs access to Tunnels. Ask its administrator to enable access. BetterChat can still create tasks manually and open them with their saved context.</p></details></div></section>
+      <section class="connection-step"><span class="connection-number" aria-hidden="true">2</span><div><h3>Connect BetterChat</h3><form id="connection-form">
+        <label for="connection-tunnel">Tunnel ID</label><input id="connection-tunnel" placeholder="tunnel_…" maxlength="80" autocomplete="off" spellcheck="false" required />
+        <label for="connection-key">Runtime API key</label><input id="connection-key" type="password" autocomplete="off" spellcheck="false" maxlength="1024" required />
+        <p class="muted">Your key is encrypted for your Windows account and kept on this device. It is never sent to ChatGPT or saved with your tasks.</p>
+        <button id="connection-save" type="submit" class="button primary">Save and connect</button>
+      </form></div></section>
+      <section class="connection-step"><span class="connection-number" aria-hidden="true">3</span><div><h3>Enable BetterChat in ChatGPT</h3><p class="muted">Once the tunnel is ready, open ChatGPT settings, choose <strong>Connection: Tunnel</strong>, and select your tunnel. Enable BetterChat in the conversation where you plan your work.</p><div class="task-actions"><button type="button" id="connection-chatgpt" class="button primary small" data-connection-page="chatgpt" disabled>Open ChatGPT settings</button><button type="button" id="connection-copy" class="button subtle small" disabled>Copy tunnel ID</button></div><p id="connection-copy-message" class="muted" role="status"></p></div></section>
+      <p id="connection-error" class="form-error" role="alert"></p>
+      <div class="connection-controls"><button type="button" id="connection-retry" class="button subtle small" hidden>Retry connection</button><button type="button" id="connection-disconnect" class="button subtle small" hidden>Disconnect</button><button type="button" id="connection-forget" class="button subtle small" hidden>Forget saved key</button><button type="button" id="connection-later" class="button subtle small">Done / set up later</button></div>
+      <details id="connection-notices"><summary>Open-source notices</summary><pre id="connection-notice-text" class="connection-notices"></pre></details>
     </dialog>
   </body>
 </html>

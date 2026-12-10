@@ -1,7 +1,16 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod bundled_helper;
+mod chat;
+mod child_job;
+mod connection;
+mod credentials;
+mod mcp;
 mod store;
+mod task_windows;
+mod tasks;
 
+use std::sync::Arc;
 use store::{Change, Store, Workspace};
 use tauri::{LogicalPosition, LogicalSize, Manager, Webview, WebviewBuilder, WebviewUrl};
 
@@ -67,7 +76,7 @@ mod tests {
 #[tauri::command]
 async fn load_workspace(
     webview: Webview,
-    state: tauri::State<'_, Store>,
+    state: tauri::State<'_, Arc<Store>>,
 ) -> Result<Workspace, String> {
     trusted_workspace(&webview)?;
     state.load(None).await
@@ -76,11 +85,224 @@ async fn load_workspace(
 #[tauri::command]
 async fn change_workspace(
     webview: Webview,
-    state: tauri::State<'_, Store>,
+    state: tauri::State<'_, Arc<Store>>,
     change: Change,
 ) -> Result<Workspace, String> {
     trusted_workspace(&webview)?;
     state.load(Some(change)).await
+}
+
+// This is the website's only capability: request a picker in the trusted local UI.
+// It cannot list projects, choose a destination, or write to the database.
+#[tauri::command]
+async fn request_chat_move(
+    webview: Webview,
+    app: tauri::AppHandle,
+    url: String,
+    title: String,
+) -> Result<(), String> {
+    let origin = webview.url().map_err(|_| "Cannot identify caller.")?;
+    if (webview.label() != "chatgpt" && !task_windows::authorized(&webview, &app))
+        || origin.origin() != tauri::Url::parse("https://chatgpt.com").unwrap().origin()
+    {
+        return Err("Only the ChatGPT view can request moving a chat.".into());
+    }
+    let chat = chat::reference(&url, &title)?;
+    let payload =
+        serde_json::to_string(&chat).map_err(|_| "Could not prepare the conversation.")?;
+    let main = app.get_webview("main").ok_or("Workspace is not ready.")?;
+    main.eval(format!(
+        "window.dispatchEvent(new CustomEvent('betterchat-move-chat', {{ detail: {payload} }}));"
+    ))
+    .map_err(|_| "Could not open the project picker.".into())
+}
+
+#[tauri::command]
+async fn task_command(
+    webview: Webview,
+    state: tauri::State<'_, Arc<Store>>,
+    action: String,
+    payload: serde_json::Value,
+) -> Result<serde_json::Value, String> {
+    trusted_workspace(&webview)?;
+    let invalid = |_| "Invalid task arguments.".to_string();
+    let action = match action.as_str() {
+        "create" => tasks::TaskAction::Create(serde_json::from_value(payload).map_err(invalid)?),
+        "get" => tasks::TaskAction::Get(
+            payload
+                .get("task_id")
+                .and_then(|v| v.as_str())
+                .ok_or("Task ID is required.")?
+                .into(),
+        ),
+        "preview" => tasks::TaskAction::Preview(
+            payload
+                .get("task_id")
+                .and_then(|v| v.as_str())
+                .ok_or("Task ID is required.")?
+                .into(),
+        ),
+        "update" => tasks::TaskAction::Update(serde_json::from_value(payload).map_err(invalid)?),
+        "set_project" => tasks::TaskAction::SetProject(
+            payload
+                .get("project_id")
+                .and_then(|v| v.as_i64())
+                .ok_or("Project ID is required.")?,
+        ),
+        _ => return Err("Unsupported task action.".into()),
+    };
+    state.task_action(action).await
+}
+#[tauri::command]
+async fn start_task_chat(
+    webview: Webview,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Arc<Store>>,
+    task_id: String,
+    send: bool,
+) -> Result<serde_json::Value, String> {
+    trusted_workspace(&webview)?;
+    task_windows::start(&app, &state, task_id, send).await
+}
+#[tauri::command]
+async fn resume_task_chat(
+    webview: Webview,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Arc<Store>>,
+    task_id: String,
+    url: String,
+) -> Result<(), String> {
+    trusted_workspace(&webview)?;
+    let task = state.task_action(tasks::TaskAction::Get(task_id)).await?;
+    let detail: tasks::TaskDetail =
+        serde_json::from_value(task).map_err(|_| "Invalid saved task.")?;
+    if !detail
+        .chats
+        .iter()
+        .any(|chat| chat.chat_url.as_deref() == Some(&url))
+    {
+        return Err("This chat is not linked to the task.".into());
+    }
+    let url = chat::reference(&url, "Task chat")?.url;
+    let chat = app.get_webview("chatgpt").ok_or("ChatGPT is not ready.")?;
+    chat.navigate(url.parse().unwrap())
+        .map_err(|_| "Could not resume task chat.")?;
+    chat.show().map_err(|_| "Could not show task chat.")?;
+    chat.set_focus()
+        .map_err(|_| "Could not focus task chat.".into())
+}
+#[tauri::command]
+async fn task_handoff(
+    webview: Webview,
+    app: tauri::AppHandle,
+) -> Result<serde_json::Value, String> {
+    task_windows::claim(&webview, &app)
+}
+#[tauri::command]
+async fn task_handoff_result(
+    webview: Webview,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Arc<Store>>,
+    outcome: String,
+) -> Result<serde_json::Value, String> {
+    task_windows::report(&webview, &app, &state, outcome).await
+}
+#[tauri::command]
+async fn mcp_status(
+    webview: Webview,
+    state: tauri::State<'_, mcp::McpRuntime>,
+) -> Result<mcp::McpStatus, String> {
+    trusted_workspace(&webview)?;
+    Ok(state.status())
+}
+
+#[tauri::command]
+async fn connection_command(
+    webview: Webview,
+    app: tauri::AppHandle,
+    connection: tauri::State<'_, Arc<connection::Connection>>,
+    action: String,
+    payload: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    trusted_workspace(&webview)?;
+    let payload = payload.unwrap_or_default();
+    match action.as_str() {
+        "status" => {}
+        "licenses" => return Ok(serde_json::json!({"text": bundled_helper::notices()})),
+        "save" => {
+            connection.save(
+                payload
+                    .get("tunnel_id")
+                    .and_then(|value| value.as_str())
+                    .ok_or("Tunnel ID is required.")?
+                    .into(),
+                payload
+                    .get("api_key")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or_default()
+                    .into(),
+            )?;
+        }
+        "reconnect" | "disconnect" | "forget" => {
+            connection.action(&action)?;
+        }
+        "open" => {
+            let page = payload
+                .get("page")
+                .and_then(|value| value.as_str())
+                .ok_or("Choose an account page.")?;
+            if page == "chatgpt" {
+                if let Some(window) = app.get_webview_window("connection-settings") {
+                    window
+                        .show()
+                        .map_err(|_| "Could not show ChatGPT settings.")?;
+                    window
+                        .set_focus()
+                        .map_err(|_| "Could not focus ChatGPT settings.")?;
+                } else {
+                    let mut config = app.config().app.windows[0].clone();
+                    config.label = "connection-settings".into();
+                    config.title = "Connect BetterChat — ChatGPT".into();
+                    config.url = WebviewUrl::External(
+                        "https://chatgpt.com/#settings/Connectors".parse().unwrap(),
+                    );
+                    tauri::WebviewWindowBuilder::from_config(&app, &config)
+                        .map_err(|_| "Could not prepare ChatGPT settings.")?
+                        .build()
+                        .map_err(|_| "Could not open ChatGPT settings.")?;
+                }
+            } else {
+                connection::open_account_page(page)?;
+            }
+        }
+        _ => return Err("Unknown connection action.".into()),
+    }
+    serde_json::to_value(connection.status())
+        .map_err(|_| "Could not read connection status.".into())
+}
+
+#[tauri::command]
+async fn open_chat(
+    webview: Webview,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Arc<Store>>,
+    id: String,
+) -> Result<(), String> {
+    trusted_workspace(&webview)?;
+    let data = state.load(None).await?;
+    let saved = data
+        .chats
+        .iter()
+        .find(|chat| chat.id == id)
+        .ok_or("This saved chat no longer exists. Refresh your workspace.")?;
+    let saved = chat::reference(&saved.url, &saved.title)?;
+    let chat = app.get_webview("chatgpt").ok_or("ChatGPT is not ready.")?;
+    chat.navigate(saved.url.parse().map_err(|_| "Invalid chat link.")?)
+        .map_err(|_| "Could not open this chat.")?;
+    resize_chat(&app).map_err(|_| "Could not resize ChatGPT.")?;
+    chat.show().map_err(|_| "Could not show ChatGPT.")?;
+    chat.set_focus()
+        .map_err(|_| "Could not focus ChatGPT.".into())
 }
 
 fn resize_chat(app: &tauri::AppHandle) -> tauri::Result<()> {
@@ -117,13 +339,22 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             load_workspace,
             change_workspace,
-            show_chat
+            show_chat,
+            request_chat_move,
+            open_chat,
+            task_command,
+            start_task_chat,
+            resume_task_chat,
+            task_handoff,
+            task_handoff_result,
+            mcp_status,
+            connection_command
         ])
         .setup(|app| {
-            let mut paths = Vec::new();
-            if let Ok(path) = app.path().app_config_dir() {
-                paths.push(path.join("database.env"));
-            }
+            let config_dir = std::env::var_os("BETTERCHAT_CONFIG_DIR")
+                .map(std::path::PathBuf::from)
+                .unwrap_or(app.path().app_config_dir()?);
+            let mut paths = vec![config_dir.join("database.env")];
             if cfg!(debug_assertions) {
                 if let Ok(cwd) = std::env::current_dir() {
                     paths.push(cwd.join(".env"));
@@ -134,14 +365,31 @@ fn main() {
                     }
                 }
             }
-            app.manage(Store::new(paths));
+            let store = Arc::new(Store::new(paths));
+            let settings = store.settings().unwrap_or_default();
+            let mut executable = bundled_helper::install(&config_dir)
+                .unwrap_or_else(|_| config_dir.join("missing-tunnel-client"));
+            if let Some(override_path) = settings
+                .get("BETTERCHAT_TUNNEL_CLIENT")
+                .filter(|value| !value.trim().is_empty())
+            {
+                executable = override_path.into();
+            }
+            let connection = connection::Connection::new(config_dir.clone(), executable, &settings);
+            let mcp = mcp::McpRuntime::new(connection.clone());
+            mcp.start(store.clone(), config_dir);
+            app.manage(store);
+            app.manage(mcp);
+            app.manage(connection);
+            app.manage(task_windows::TaskWindows::default());
             let main = app
                 .get_webview_window("main")
                 .ok_or("Main window is missing")?;
             let mut config = app.config().app.windows[0].clone();
             config.label = "chatgpt".into();
             config.url = WebviewUrl::External("https://chatgpt.com/".parse()?);
-            let chat = WebviewBuilder::from_config(&config);
+            let chat = WebviewBuilder::from_config(&config)
+                .initialization_script(include_str!("../../web/chatgpt.js"));
             main.as_ref().window().add_child(
                 chat,
                 LogicalPosition::new(SIDEBAR, 0.0),
@@ -161,6 +409,11 @@ fn main() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("BetterChat could not start");
+        .build(tauri::generate_context!())
+        .expect("BetterChat could not start")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<mcp::McpRuntime>().stop();
+            }
+        });
 }

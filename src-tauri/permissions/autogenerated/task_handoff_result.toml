@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-task-handoff-result"
+description = "Enables the task_handoff_result command without any pre-configured scope."
+commands.allow = ["task_handoff_result"]
+
+[[permission]]
+identifier = "deny-task-handoff-result"
+description = "Denies the task_handoff_result command without any pre-configured scope."
+commands.deny = ["task_handoff_result"]

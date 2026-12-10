@@ -112,6 +112,45 @@ mod live_tests {
                 if !reopened.folders.iter().any(|f| f.id == child) {
                     return Err("Folder did not survive reconnecting".into());
                 }
+                let url = format!("https://chatgpt.com/c/betterchat-verification-{project_id}");
+                let assigned = store
+                    .load(Some(Change::MoveChat {
+                        url: url.clone(),
+                        title: "Verification chat".into(),
+                        project_id,
+                        folder_id: Some(child),
+                    }))
+                    .await?;
+                let chat_id = format!("betterchat-verification-{project_id}");
+                if !assigned
+                    .chats
+                    .iter()
+                    .any(|c| c.id == chat_id && c.folder_id == Some(child))
+                {
+                    return Err("Chat placement was not saved".into());
+                }
+                let reassigned = store
+                    .load(Some(Change::MoveChat {
+                        url,
+                        title: "Verification chat".into(),
+                        project_id,
+                        folder_id: None,
+                    }))
+                    .await?;
+                if reassigned.chats.iter().filter(|c| c.id == chat_id).count() != 1
+                    || !reassigned
+                        .chats
+                        .iter()
+                        .any(|c| c.id == chat_id && c.folder_id.is_none())
+                {
+                    return Err(
+                        "Chat reassignment created a duplicate or lost its destination".into(),
+                    );
+                }
+                let reopened = Store::new(store.config_paths.clone()).load(None).await?;
+                if !reopened.chats.iter().any(|c| c.id == chat_id) {
+                    return Err("Chat placement did not survive reconnecting".into());
+                }
                 Ok(())
             }
             .await;
@@ -122,6 +161,7 @@ mod live_tests {
                 .expect("Temporary test project cleanup failed");
             assert!(!cleaned.folders.iter().any(|f| f.project_id == project_id));
             assert!(!cleaned.projects.iter().any(|p| p.id == project_id));
+            assert!(!cleaned.chats.iter().any(|c| c.project_id == project_id));
             result.expect("Live Turso folder verification failed");
         });
     }
@@ -143,20 +183,40 @@ pub struct Project {
 #[serde(rename_all = "camelCase")]
 pub struct Folder {
     id: i64,
-    project_id: i64,
+    pub project_id: i64,
     parent_id: Option<i64>,
     name: String,
 }
 
 #[derive(Serialize)]
 pub struct Workspace {
-    projects: Vec<Project>,
-    folders: Vec<Folder>,
+    pub projects: Vec<Project>,
+    pub folders: Vec<Folder>,
+    pub chats: Vec<Chat>,
+    pub tasks: Vec<crate::tasks::TaskSummary>,
+    #[serde(rename = "activeProjectId")]
+    pub active_project_id: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Chat {
+    pub id: String,
+    pub url: String,
+    pub title: String,
+    project_id: i64,
+    folder_id: Option<i64>,
 }
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Change {
+    MoveChat {
+        url: String,
+        title: String,
+        project_id: i64,
+        folder_id: Option<i64>,
+    },
     CreateProject {
         name: String,
     },
@@ -193,6 +253,7 @@ fn database_error(error: libsql::Error) -> String {
         "A folder cannot be moved inside itself or its descendants",
         "Folders cannot move between projects",
         "Project does not exist",
+        "Chat folder must belong to the selected project",
     ] {
         if message.contains(safe) {
             return safe.into();
@@ -221,7 +282,7 @@ impl Store {
         }
     }
 
-    async fn connect(&self) -> Result<Repository, String> {
+    pub fn settings(&self) -> Result<HashMap<String, String>, String> {
         let mut settings = HashMap::new();
         for path in &self.config_paths {
             if !path.exists() {
@@ -235,12 +296,20 @@ impl Store {
                 settings.insert(key, value);
             }
         }
-        let setting = |key: &str| {
-            std::env::var(key)
-                .ok()
-                .or_else(|| settings.get(key).cloned())
-                .filter(|s| !s.trim().is_empty())
-        };
+        for (key, value) in std::env::vars() {
+            if key.starts_with("TURSO_")
+                || key.starts_with("BETTERCHAT_")
+                || key.starts_with("CONTROL_PLANE_")
+            {
+                settings.insert(key, value);
+            }
+        }
+        Ok(settings)
+    }
+
+    async fn connect(&self) -> Result<Repository, String> {
+        let settings = self.settings()?;
+        let setting = |key: &str| settings.get(key).cloned().filter(|s| !s.trim().is_empty());
         let missing =
             "Connect Turso: set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in .env, then click Retry.";
         let url = setting("TURSO_DATABASE_URL").ok_or(missing)?;
@@ -269,6 +338,14 @@ impl Store {
             .execute_transactional_batch(include_str!("../migrations/001_projects.sql"))
             .await
             .map_err(database_error)?;
+        connection
+            .execute_transactional_batch(include_str!("../migrations/002_chats.sql"))
+            .await
+            .map_err(database_error)?;
+        connection
+            .execute_transactional_batch(include_str!("../migrations/003_tasks.sql"))
+            .await
+            .map_err(database_error)?;
         Ok(Repository {
             _database: database,
             connection,
@@ -287,6 +364,29 @@ impl Store {
         result
     }
 
+    pub async fn task_action(
+        &self,
+        action: crate::tasks::TaskAction,
+    ) -> Result<serde_json::Value, String> {
+        let mut guard = self.connection.lock().await;
+        let result = tokio::time::timeout(Duration::from_secs(30), async {
+            if guard.is_none() {
+                *guard = Some(self.connect().await?);
+            }
+            crate::tasks::execute(&guard.as_ref().unwrap().connection, action).await
+        })
+        .await
+        .map_err(|_| {
+            "Task request timed out. Refresh before retrying; the write may have completed."
+                .to_string()
+        })
+        .and_then(|r| r);
+        if result.is_err() {
+            *guard = None;
+        }
+        result
+    }
+
     async fn request(&self, change: Option<Change>) -> Result<Workspace, String> {
         let mut guard = self.connection.lock().await;
         if guard.is_none() {
@@ -295,6 +395,10 @@ impl Store {
         let conn = &guard.as_ref().unwrap().connection;
         if let Some(change) = change {
             let changed = match change {
+                Change::MoveChat { url, title, project_id, folder_id } => {
+                    let chat = crate::chat::reference(&url, &title)?;
+                    conn.execute("INSERT INTO betterchat_chats(id, url, title, project_id, folder_id) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET url=excluded.url, title=excluded.title, project_id=excluded.project_id, folder_id=excluded.folder_id, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ', 'now')", params![chat.id, chat.url, chat.title, project_id, folder_id]).await
+                },
                 Change::CreateProject { name: value } => conn.execute("INSERT INTO betterchat_projects(name) VALUES (?)", [name(value)?]).await,
                 Change::RenameProject { id, name: value } => conn.execute("UPDATE betterchat_projects SET name = ? WHERE id = ?", params![name(value)?, id]).await,
                 Change::DeleteProject { id } => conn.execute("DELETE FROM betterchat_projects WHERE id = ?", [id]).await,
@@ -337,7 +441,44 @@ impl Store {
                 name: row.get(3).map_err(database_error)?,
             });
         }
+        let mut chats = Vec::new();
+        let mut rows = tx.query("SELECT id, url, title, project_id, folder_id FROM betterchat_chats ORDER BY updated_at DESC, id", ()).await.map_err(database_error)?;
+        while let Some(row) = rows.next().await.map_err(database_error)? {
+            let folder_id = match row.get_value(4).map_err(database_error)? {
+                libsql::Value::Null => None,
+                libsql::Value::Integer(id) => Some(id),
+                _ => return Err("Invalid chat folder in database.".into()),
+            };
+            chats.push(Chat {
+                id: row.get(0).map_err(database_error)?,
+                url: row.get(1).map_err(database_error)?,
+                title: row.get(2).map_err(database_error)?,
+                project_id: row.get(3).map_err(database_error)?,
+                folder_id,
+            });
+        }
         tx.commit().await.map_err(database_error)?;
-        Ok(Workspace { projects, folders })
+        let tasks = crate::tasks::summaries(conn).await?;
+        let mut rows = conn
+            .query(
+                "SELECT active_project_id FROM betterchat_workspace_state WHERE id=1",
+                (),
+            )
+            .await
+            .map_err(database_error)?;
+        let active_project_id = match rows.next().await.map_err(database_error)? {
+            Some(row) => match row.get_value(0).map_err(database_error)? {
+                libsql::Value::Integer(id) => Some(id),
+                _ => None,
+            },
+            None => None,
+        };
+        Ok(Workspace {
+            projects,
+            folders,
+            chats,
+            tasks,
+            active_project_id,
+        })
     }
 }

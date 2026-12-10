@@ -8,8 +8,8 @@ try {
   const pages = browser.contexts().flatMap(context => context.pages());
   const workspace = pages.find(page => /^https?:\/\/(tauri\.localhost|127\.0\.0\.1|localhost)(:\d+)?\//.test(page.url()) || page.url().startsWith('tauri://localhost/'));
   assert.ok(workspace, 'Bundled workspace webview is present');
-  await workspace.waitForSelector('#projects-nav');
-  await workspace.locator('#projects-nav').click();
+  await workspace.waitForSelector('#project-browser');
+  await workspace.locator('#project-browser').click();
   await workspace.waitForFunction(() => !document.querySelector('#workspace').hidden);
   // Missing Turso configuration is expected on an unconfigured installation.
   const response = await workspace.evaluate(async () => {
@@ -29,7 +29,7 @@ try {
   await workspace.screenshot({ path: 'test-results/native-projects.png' });
   await workspace.locator('#chat-nav').click();
   await workspace.waitForFunction(() => document.querySelector('#workspace').hidden);
-  await workspace.locator('#projects-nav').click();
+  await workspace.locator('#project-browser').click();
   await workspace.waitForFunction(() => !document.querySelector('#workspace').hidden);
   console.log('Native smoke passed: workspace bridge, ChatGPT child webview, navigation, and remote command isolation.');
   console.log(response === 'connected' ? 'Turso connection verified.' : 'Turso configuration/connection is pending; no remote records were changed.');

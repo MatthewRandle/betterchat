@@ -3,7 +3,7 @@ name = "betterchat"
 version = "0.1.0"
 description = "A lightweight desktop shell for ChatGPT"
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.88"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -12,8 +12,19 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["unstable"] }
 libsql = { version = "0.10", default-features = false, features = ["remote", "tls"] }
 serde = { version = "1", features = ["derive"] }
-tokio = { version = "1", features = ["sync", "time"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync", "time", "net", "process", "io-util"] }
 dotenvy = "0.15"
+uuid = { version = "1", features = ["v4"] }
+sha2 = "0.11"
+rmcp = { version = "3.13", features = ["server", "transport-streamable-http-server"] }
+axum = "0.8"
+schemars = "1"
+subtle = "2"
+reqwest = { version = "0.13", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Security_Cryptography", "Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_Security"] }
 
 [profile.release]
 codegen-units = 1

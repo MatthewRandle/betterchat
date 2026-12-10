@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-resume-task-chat"
+description = "Enables the resume_task_chat command without any pre-configured scope."
+commands.allow = ["resume_task_chat"]
+
+[[permission]]
+identifier = "deny-resume-task-chat"
+description = "Denies the resume_task_chat command without any pre-configured scope."
+commands.deny = ["resume_task_chat"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-start-task-chat"
+description = "Enables the start_task_chat command without any pre-configured scope."
+commands.allow = ["start_task_chat"]
+
+[[permission]]
+identifier = "deny-start-task-chat"
+description = "Denies the start_task_chat command without any pre-configured scope."
+commands.deny = ["start_task_chat"]

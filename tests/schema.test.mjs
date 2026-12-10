@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { descendants, folderPath } from '../web/tree.js';
 
-const schema = readFileSync(new URL('../src-tauri/migrations/001_projects.sql', import.meta.url), 'utf8');
+const schema = ['001_projects.sql', '002_chats.sql', '003_tasks.sql'].map(file => readFileSync(new URL(`../src-tauri/migrations/${file}`, import.meta.url), 'utf8')).join('\n');
 
 function fixture(foreignKeys = true) {
   const db = new DatabaseSync(':memory:');
@@ -71,6 +71,52 @@ for (const foreignKeys of [true, false]) {
     db.close();
   });
 }
+
+for (const foreignKeys of [true, false]) {
+  test(`chat moves validate destinations and keep one placement (foreign keys ${foreignKeys})`, () => {
+    const { db } = fixture(foreignKeys);
+    const move = db.prepare("INSERT INTO betterchat_chats(id,url,title,project_id,folder_id) VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET project_id=excluded.project_id,folder_id=excluded.folder_id");
+    move.run('chat-1', 'https://chatgpt.com/c/chat-1', 'Conversation', 1, 3);
+    assert.throws(() => move.run('chat-1', 'https://chatgpt.com/c/chat-1', 'Conversation', 2, 3), /selected project/);
+    assert.throws(() => move.run('missing', 'https://chatgpt.com/c/missing', 'Conversation', 99, null), /Project does not exist/);
+    assert.throws(() => move.run('missing', 'https://chatgpt.com/c/missing', 'Conversation', 1, 999), /selected project/);
+    move.run('chat-1', 'https://chatgpt.com/c/chat-1', 'Conversation', 2, 5);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM betterchat_chats').get().n, 1);
+    assert.equal(db.prepare('SELECT folder_id FROM betterchat_chats').get().folder_id, 5);
+    db.close();
+  });
+
+  test(`folder deletion returns saved chats to project root (foreign keys ${foreignKeys})`, () => {
+    const { db } = fixture(foreignKeys);
+    db.exec("INSERT INTO betterchat_chats(id,url,title,project_id,folder_id) VALUES ('one','https://chatgpt.com/c/one','One',1,3), ('two','https://chatgpt.com/c/two','Two',2,5)");
+    db.exec('DELETE FROM betterchat_folders WHERE id=1');
+    assert.equal(db.prepare("SELECT folder_id FROM betterchat_chats WHERE id='one'").get().folder_id, null);
+    assert.equal(db.prepare("SELECT folder_id FROM betterchat_chats WHERE id='two'").get().folder_id, 5);
+    db.exec('DELETE FROM betterchat_projects WHERE id=1');
+    assert.deepEqual(db.prepare('SELECT id FROM betterchat_chats').all().map(row => row.id), ['two']);
+    db.close();
+  });
+}
+
+test('task dependencies cannot cross projects or form cycles, and task handoffs survive folder deletion', () => {
+  const { db } = fixture(false);
+  const add = db.prepare('INSERT INTO betterchat_tasks(id,project_id,folder_id,title,brief,request_id,client_key) VALUES (?,?,?,?,?,?,?)');
+  add.run('a',1,3,'Task A','{}','request','a'); add.run('b',1,1,'Task B','{}','request','b'); add.run('c',2,5,'Task C','{}','request','c');
+  const depend = db.prepare('INSERT INTO betterchat_task_dependencies(task_id,depends_on) VALUES (?,?)');
+  depend.run('b','a');
+  assert.throws(() => depend.run('a','b'), /cycles/);
+  assert.throws(() => depend.run('b','c'), /same project/);
+  assert.throws(() => add.run('bad',1,5,'Wrong folder','{}','request','bad'), /selected project/);
+  db.exec("INSERT INTO betterchat_task_chats(id,task_id,prompt,context_version) VALUES ('launch','a','Saved context',1)");
+  db.exec('DELETE FROM betterchat_folders WHERE id=1');
+  assert.equal(db.prepare("SELECT folder_id FROM betterchat_tasks WHERE id='a'").get().folder_id, null);
+  assert.equal(db.prepare("SELECT prompt FROM betterchat_task_chats WHERE id='launch'").get().prompt, 'Saved context');
+  db.exec('DELETE FROM betterchat_projects WHERE id=1');
+  assert.equal(db.prepare('SELECT count(*) AS n FROM betterchat_task_chats').get().n, 0);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM betterchat_task_dependencies').get().n, 0);
+  assert.deepEqual(db.prepare('SELECT id FROM betterchat_tasks').all().map(t=>t.id), ['c']);
+  db.close();
+});
 
 test('folder navigation and move choices handle deep and malformed trees', () => {
   const folders = [{ id: 1, parentId: null, name: 'Research' }, { id: 2, parentId: 1, name: 'Sources' }, { id: 3, parentId: 2, name: 'Papers' }, { id: 4, parentId: null, name: 'Archive' }];

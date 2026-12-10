@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-request-chat-move"
+description = "Enables the request_chat_move command without any pre-configured scope."
+commands.allow = ["request_chat_move"]
+
+[[permission]]
+identifier = "deny-request-chat-move"
+description = "Denies the request_chat_move command without any pre-configured scope."
+commands.deny = ["request_chat_move"]

@@ -1,0 +1,66 @@
+{
+  "version": "v0.0.22",
+  "source": "https://github.com/openai/tunnel-client/releases/tag/v0.0.22",
+  "platforms": {
+    "x86_64-pc-windows-msvc": {
+      "archive": {
+        "url": "https://github.com/openai/tunnel-client/releases/download/v0.0.22/tunnel-client-v0.0.22-windows-amd64.zip",
+        "sha256": "20dc25781971fdb99e6fe60fcdd154f1f1b49f4159438f5f63bb0e5e685727b1"
+      },
+      "licenses": {
+        "url": "https://github.com/openai/tunnel-client/releases/download/v0.0.22/tunnel-client-v0.0.22-windows-amd64-licenses.txt",
+        "sha256": "31ee210aadb46dda61ecb4357cb0e74ee0b57c9975a8734bd0f0b946130cdfd6"
+      }
+    },
+    "aarch64-pc-windows-msvc": {
+      "archive": {
+        "url": "https://github.com/openai/tunnel-client/releases/download/v0.0.22/tunnel-client-v0.0.22-windows-arm64.zip",
+        "sha256": "f49618f43b273cb58c8bb383ea739c1cf8b0095589091c08befeed51dd4d1ddf"
+      },
+      "licenses": {
+        "url": "https://github.com/openai/tunnel-client/releases/download/v0.0.22/tunnel-client-v0.0.22-windows-arm64-licenses.txt",
+        "sha256": "727c4d400cfc9790f18045abc545c29fcd78502177eb4cee5dbe2da13e83aa4b"
+      }
+    },
+    "x86_64-apple-darwin": {
+      "archive": {
+        "url": "https://github.com/openai/tunnel-client/releases/download/v0.0.22/tunnel-client-v0.0.22-darwin-amd64.zip",
+        "sha256": "22a3988cf5f6dd51d122a677fadc95b628256ae176be508919685ca134930b02"
+      },
+      "licenses": {
+        "url": "https://github.com/openai/tunnel-client/releases/download/v0.0.22/tunnel-client-v0.0.22-darwin-amd64-licenses.txt",
+        "sha256": "92a63adb0e50399eb5f4604cb7d3139adde545c25b7acd9eca78fef0b7ecf678"
+      }
+    },
+    "aarch64-apple-darwin": {
+      "archive": {
+        "url": "https://github.com/openai/tunnel-client/releases/download/v0.0.22/tunnel-client-v0.0.22-darwin-arm64.zip",
+        "sha256": "85541db39120f94203903ee81dffc941d26b1d26b3106c4c0721f1e1d44f2d6a"
+      },
+      "licenses": {
+        "url": "https://github.com/openai/tunnel-client/releases/download/v0.0.22/tunnel-client-v0.0.22-darwin-arm64-licenses.txt",
+        "sha256": "c24f32f330d15d0c06afbbbfa232ee092e95e0031c31c9b8b5699f08eca7125b"
+      }
+    },
+    "x86_64-unknown-linux-gnu": {
+      "archive": {
+        "url": "https://github.com/openai/tunnel-client/releases/download/v0.0.22/tunnel-client-v0.0.22-linux-amd64.zip",
+        "sha256": "6705617905a007c3985e97833d809d451777ad6288d64d5fcbc08295db644f60"
+      },
+      "licenses": {
+        "url": "https://github.com/openai/tunnel-client/releases/download/v0.0.22/tunnel-client-v0.0.22-linux-amd64-licenses.txt",
+        "sha256": "5ac2c4358c4c7c24a86e7867b941f94fbe02925af27f50bf83320f2535a3a042"
+      }
+    },
+    "aarch64-unknown-linux-gnu": {
+      "archive": {
+        "url": "https://github.com/openai/tunnel-client/releases/download/v0.0.22/tunnel-client-v0.0.22-linux-arm64.zip",
+        "sha256": "cc2a577822ff9496ceca7e4e1d414f6e217f4a3bbd3e2e0a10773b5656f21661"
+      },
+      "licenses": {
+        "url": "https://github.com/openai/tunnel-client/releases/download/v0.0.22/tunnel-client-v0.0.22-linux-arm64-licenses.txt",
+        "sha256": "1ce4e8c899c7fcc330f95a59936b2fbcf0b8f3a0dc880e1485fe20eec82fe00b"
+      }
+    }
+  }
+}
