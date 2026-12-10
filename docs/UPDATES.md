@@ -16,14 +16,14 @@ Local builds automatically use the ignored key file. CI reads only the GitHub se
 
 ## Publish a release
 
-The updater-enabled bootstrap version is **0.1.1**. Users running the old 0.1.0 build need to install 0.1.1 once; that build cannot update itself.
+The updater-enabled bootstrap version is **0.1.2**. Users running the old 0.1.0 build need to install 0.1.2 once; that build cannot update itself.
 
 After reviewing and committing the changes, push the code and a matching version tag:
 
 ```sh
 git push origin main
-git tag v0.1.1
-git push origin v0.1.1
+git tag v0.1.2
+git push origin v0.1.2
 ```
 
 For a later release:

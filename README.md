@@ -50,7 +50,7 @@ The Windows app includes the official tunnel client inside its executable. First
 
 ## Automatic updates
 
-The updater-enabled version is **0.1.1**. Installed apps check GitHub Releases automatically, download newer versions in the background, and offer **Restart and update** when the signed package is ready. Users can keep chatting until they choose to restart. The **Updates** control in the sidebar provides a manual check and progress. Existing 0.1.0 users need to install 0.1.1 once.
+The updater-enabled version is **0.1.2**. Installed apps check GitHub Releases automatically, download newer versions in the background, and offer **Restart and update** when the signed package is ready. Users can keep chatting until they choose to restart. The **Updates** control in the sidebar provides a manual check and progress. Existing 0.1.0 users need to install 0.1.2 once.
 
 Version tags trigger the Windows release workflow. See [publisher setup and release instructions](docs/UPDATES.md) for the signing key, GitHub secret, version bump command, and publishing process. Update packages include the bundled tunnel helper. Ordinary local edits and untagged commits do not publish a release.
 

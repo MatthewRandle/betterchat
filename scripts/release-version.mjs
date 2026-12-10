@@ -2,7 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { root } from './environment.mjs';
 
-const read = path => readFile(join(root, path), 'utf8');
+const read = async path => (await readFile(join(root, path), 'utf8')).replaceAll('\r\n', '\n');
 const pkg = JSON.parse(await read('package.json'));
 const config = JSON.parse(await read('src-tauri/tauri.conf.json'));
 const cargo = await read('src-tauri/Cargo.toml');
