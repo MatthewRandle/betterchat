@@ -137,7 +137,7 @@ test('projects and nested folders can be created, renamed, moved, and deleted', 
   expect(db.prepare('SELECT count(*) AS n FROM betterchat_folders').get().n).toBe(0);
   await page.getByRole('button', { name: 'ChatGPT', exact: true }).click();
   await expect(page.locator('#workspace')).toBeHidden();
-  expect(visibility.at(-1)).toBe(true);
+  await expect.poll(() => visibility.at(-1)).toBe(true);
   db.close();
 });
 
@@ -191,7 +191,7 @@ test('first-run connection setup saves credentials, checks readiness, and suppor
   await expect(page.getByLabel('Tunnel ID', { exact: true })).toHaveValue('');
   await page.getByRole('button', { name: 'Done / set up later', exact: true }).click();
   await expect(page.locator('#mcp-info')).not.toBeVisible();
-  expect(visibility.at(-1)).toBe(true);
+  await expect.poll(() => visibility.at(-1)).toBe(true);
   db.close();
 });
 

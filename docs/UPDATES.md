@@ -29,11 +29,11 @@ git push origin v0.1.3
 For a later release:
 
 ```sh
-npm run release:version -- 0.1.3
+npm run release:version -- 0.1.4
 # Review and commit the version change along with the work being released.
 git push origin main
-git tag v0.1.3
-git push origin v0.1.3
+git tag v0.1.4
+git push origin v0.1.4
 ```
 
 The Actions workflow checks version consistency, runs tests, builds/signs the installer, and verifies that its signature matches the public key shipped by the app. It uploads the installer, signature and `latest.json` to a draft, then publishes the completed release. Published versions are never overwritten. Merely editing files or pushing ordinary commits does not publish an update.
