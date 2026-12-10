@@ -16,24 +16,24 @@ Local builds automatically use the ignored key file. CI reads only the GitHub se
 
 ## Publish a release
 
-The updater-enabled bootstrap version is **0.1.3**. Users running the old 0.1.0 build need to install 0.1.3 once; that build cannot update itself.
+The updater-enabled bootstrap version is **0.1.4**. Users running the old 0.1.0 build need to install 0.1.4 once; that build cannot update itself.
 
 After reviewing and committing the changes, push the code and a matching version tag:
 
 ```sh
 git push origin main
-git tag v0.1.3
-git push origin v0.1.3
+git tag v0.1.4
+git push origin v0.1.4
 ```
 
 For a later release:
 
 ```sh
-npm run release:version -- 0.1.4
+npm run release:version -- 0.1.5
 # Review and commit the version change along with the work being released.
 git push origin main
-git tag v0.1.4
-git push origin v0.1.4
+git tag v0.1.5
+git push origin v0.1.5
 ```
 
 The Actions workflow checks version consistency, runs tests, builds/signs the installer, and verifies that its signature matches the public key shipped by the app. It uploads the installer, signature and `latest.json` to a draft, then publishes the completed release. Published versions are never overwritten. Merely editing files or pushing ordinary commits does not publish an update.
