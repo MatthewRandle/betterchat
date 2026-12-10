@@ -7,12 +7,12 @@ import { spawnSync } from 'node:child_process';
 
 for (const newline of ['\n', '\r\n']) {
   test(`release version validation and bump support ${newline === '\n' ? 'LF' : 'CRLF'} checkouts`, async () => {
-    const root = await mkdtemp(join(tmpdir(), 'betterchat-version-'));
+    const root = await mkdtemp(join(tmpdir(), 'betterchat version ~'));
     try {
       await mkdir(join(root, 'scripts'));
       await mkdir(join(root, 'src-tauri'));
       await writeFile(join(root, 'scripts/release-version.mjs'), await readFile(new URL('../scripts/release-version.mjs', import.meta.url)));
-      await writeFile(join(root, 'scripts/environment.mjs'), 'export const root = new URL("../", import.meta.url).pathname.replace(/^\\/(?=[A-Za-z]:)/, "");');
+      await writeFile(join(root, 'scripts/environment.mjs'), 'import { fileURLToPath } from "node:url"; export const root = fileURLToPath(new URL("../", import.meta.url));');
       const files = {
         'package.json': '{"version":"0.1.1"}',
         'package-lock.json': '{"version":"0.1.1","packages":{"":{"version":"0.1.1"}}}',
