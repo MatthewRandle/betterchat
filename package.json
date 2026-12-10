@@ -17,6 +17,9 @@
     "updates:setup": "node scripts/setup-updates.mjs",
     "updates:github": "node scripts/configure-release-secret.mjs",
     "release:version": "node scripts/release-version.mjs",
+    "release:patch": "node scripts/publish-release.mjs patch",
+    "release:minor": "node scripts/publish-release.mjs minor",
+    "release:major": "node scripts/publish-release.mjs major",
     "release:check": "node scripts/release-version.mjs --check",
     "release:verify-artifact": "node scripts/release-artifact.mjs verify",
     "release:manifest": "node scripts/release-artifact.mjs manifest"

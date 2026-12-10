@@ -222,12 +222,28 @@ async fn connection_command(
     webview: Webview,
     app: tauri::AppHandle,
     connection: tauri::State<'_, Arc<connection::Connection>>,
+    store: tauri::State<'_, Arc<Store>>,
     action: String,
     payload: Option<serde_json::Value>,
 ) -> Result<serde_json::Value, String> {
     trusted_workspace(&webview)?;
     let payload = payload.unwrap_or_default();
     match action.as_str() {
+        "database_status" => return store.database_status(),
+        "save_database" => {
+            return store
+                .save_database(
+                    payload
+                        .get("url")
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default(),
+                    payload
+                        .get("token")
+                        .and_then(|value| value.as_str())
+                        .unwrap_or_default(),
+                )
+                .await
+        }
         "status" => {}
         "licenses" => return Ok(serde_json::json!({"text": bundled_helper::notices()})),
         "save" => {

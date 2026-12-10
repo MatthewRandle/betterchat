@@ -1,6 +1,6 @@
 # Contextual tasks and the embedded MCP
 
-BetterChat starts its MCP server inside the desktop process. Users do not need Node, a terminal, or a separately launched server. It listens on loopback, normally port 1435, and stops with the app. If that port is occupied it chooses an available port. The sidebar's **MCP** button opens setup and connection health.
+BetterChat starts its MCP server inside the desktop process. Users do not need Node, a terminal, or a separately launched server. It listens on loopback, normally port 1435, and stops with the app. If that port is occupied it chooses an available port. The sidebar's **Setup** button opens setup and connection health.
 
 ## Task workflow
 
@@ -19,7 +19,7 @@ The website integration waits for sign-in and the composer. It preserves an exis
 
 The Windows app embeds the official OpenAI tunnel client and installs the verified helper automatically on first launch. There is no separate download, executable picker, terminal, or tunnel environment file to manage.
 
-1. The connection wizard appears on first use; reopen it using **MCP** in the sidebar. **Set up later** keeps manual tasks available.
+1. The connection wizard appears on first use; reopen it using **Setup** in the sidebar. **Set up later** keeps manual tasks available.
 2. Choose **Open OpenAI Tunnels** to create/select a tunnel in your account, and **Create runtime key** to obtain a key with Read and Use access. Account pages open in your default browser. Tunnel access depends on your account/workspace; BetterChat cannot grant it.
 3. Paste the ID and runtime key into BetterChat and choose **Save and connect**. Windows encrypts the key for the current user. It is stored locally, never returned to the UI, and never stored in Turso or sent to ChatGPT. The key field clears after saving.
 4. Wait for **Tunnel ready**. BetterChat checks startup readiness and a successful authenticated poll. Key/permission failures show an error. **Retry connection** works without restarting the app.
@@ -34,7 +34,7 @@ This is a private installation path. A public product still needs account onboar
 
 ## Bundling and notices
 
-Build scripts fetch a pinned official release, verify SHA-256 against `third-party/tunnel-client/manifest.json`, and extract only the expected executable. BetterChat embeds the verified binary, extracts it to a versioned local helper directory, and verifies it before reuse. Cached archives avoid repeated build downloads. No binary is committed to Git, and there are no runtime downloads. Licenses are embedded and accessible in **MCP → Open-source notices**. The Windows installer includes the helper through the self-contained application executable. A Windows process job ensures that closing or terminating BetterChat also stops its helper tree.
+Build scripts fetch a pinned official release, verify SHA-256 against `third-party/tunnel-client/manifest.json`, and extract only the expected executable. BetterChat embeds the verified binary, extracts it to a versioned local helper directory, and verifies it before reuse. Cached archives avoid repeated build downloads. No binary is committed to Git, and there are no runtime downloads. Licenses are embedded and accessible in **Setup → Open-source notices**. The Windows installer includes the helper through the self-contained application executable. A Windows process job ensures that closing or terminating BetterChat also stops its helper tree.
 
 ## Tools and storage
 

@@ -14,6 +14,7 @@ async function workspace(page, { failFirstLoad = false, firstConnection = false 
   const taskDetails = new Map();
   let connection = { bundled: true, version: '0.0.22', configured: !firstConnection, tunnelId: firstConnection ? '' : 'tunnel_0123456789abcdef0123456789abcdef', hasSavedKey: !firstConnection, enabled: !firstConnection, state: firstConnection ? 'not_configured' : 'ready', ready: !firstConnection, message: firstConnection ? 'The connection helper is included.' : 'Tunnel ready.' };
   const connectionCalls = [];
+  let database = { url: '', hasSavedToken: false };
   const updates = { failure: false, checks: 0, installs: 0, polls: 0, status: { currentVersion: '0.1.1', availableVersion: null, state: 'idle', downloadedBytes: 0, totalBytes: null, releaseNotes: '', message: 'Updates install when you choose to restart.', error: null } };
   await page.exposeFunction('nativeInvoke', (command, args) => {
     if (command === 'update_command') {
@@ -23,6 +24,12 @@ async function workspace(page, { failFirstLoad = false, firstConnection = false 
       return updates.status;
     }
     if (command === 'connection_command') {
+      if (args.action === 'database_status') return database;
+      if (args.action === 'save_database') {
+        if (!args.payload.url.startsWith('libsql://')) throw new Error('Enter a valid Turso database URL.');
+        database = { url: args.payload.url, hasSavedToken: database.hasSavedToken || !!args.payload.token };
+        return database;
+      }
       connectionCalls.push(args.action === 'save' ? { action: 'save', tunnelId: args.payload.tunnel_id, hadKey: !!args.payload.api_key } : args);
       if (args.action === 'save') {
         if (!args.payload.tunnel_id.startsWith('tunnel_')) throw new Error('Paste the complete tunnel ID from OpenAI Tunnels settings.');
@@ -165,7 +172,7 @@ test('connection errors can be retried and unsafe names render as text', async (
 
 test('first-run connection setup saves credentials, checks readiness, and supports reconnecting', async ({ page }, testInfo) => {
   const { db, connectionCalls, visibility } = await workspace(page, { firstConnection: true });
-  await expect(page.getByRole('dialog', { name: 'Connect ChatGPT' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Connection setup' })).toBeVisible();
   expect(visibility).toContain(false);
   await expect(page.locator('#connection-helper')).toContainText('included');
   await expect(page.getByRole('button', { name: 'Open ChatGPT settings', exact: true })).toBeDisabled();
@@ -253,7 +260,7 @@ test('tasks retain planning context and can start a separate working chat', asyn
   await expect(page.getByRole('textbox',{name:'Task handoff text',exact:true})).toHaveValue(/Preserve the existing project dropdown\./);
   await page.getByRole('button',{name:'Close',exact:true}).click();
   await page.screenshot({path:testInfo.outputPath('task-detail.png'),fullPage:true});
-  await page.getByRole('button',{name:'MCP',exact:true}).click();
+  await page.getByRole('button',{name:'Setup',exact:true}).click();
   await expect(page.locator('#mcp-info')).toContainText('Local server running');
   expect(db.prepare('SELECT status FROM betterchat_tasks').get().status).toBe('in_progress');
   db.close();
@@ -354,5 +361,28 @@ test('right-clicking a recent chat opens project then nested-folder selection an
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(page.locator('#workspace')).toBeHidden();
   await chat.close();
+  db.close();
+});
+
+test('setup reopens with saved tunnel and Turso details and clears secrets', async ({ page }) => {
+  const { db } = await workspace(page);
+  await page.getByRole('button', { name: 'ChatGPT', exact: true }).click();
+  await page.getByRole('button', { name: 'Setup', exact: true }).click();
+  await expect(page.getByLabel('Tunnel ID', { exact: true })).not.toHaveValue('');
+  await page.getByLabel('Database URL', { exact: true }).fill('invalid');
+  await page.getByLabel('Turso auth token', { exact: true }).fill('synthetic-turso-token');
+  await page.getByRole('button', { name: 'Save Turso credentials' }).click();
+  await expect(page.locator('#database-error')).toContainText('valid Turso');
+  await page.getByLabel('Database URL', { exact: true }).fill('libsql://example.turso.io');
+  await page.getByRole('button', { name: 'Save Turso credentials' }).click();
+  await expect(page.locator('#database-message')).toContainText('Turso connected');
+  await expect(page.getByLabel('Turso auth token', { exact: true })).toHaveValue('');
+  await page.getByRole('button', { name: 'Done / set up later' }).click();
+  await page.getByRole('button', { name: 'Setup', exact: true }).click();
+  await expect(page.getByLabel('Database URL', { exact: true })).toHaveValue('libsql://example.turso.io');
+  await expect(page.getByLabel('Turso auth token', { exact: true })).toHaveAttribute('placeholder', /saved securely/);
+  await page.getByRole('button', { name: 'Save Turso credentials' }).click();
+  await expect(page.locator('#database-message')).toContainText('Turso connected');
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('synthetic-turso-token');
   db.close();
 });

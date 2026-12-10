@@ -18,15 +18,19 @@ Local builds automatically use the ignored key file. CI reads only the GitHub se
 
 The updater-enabled bootstrap version is **0.1.4**. Users running the old 0.1.0 build need to install 0.1.4 once; that build cannot update itself.
 
-After reviewing and committing the changes, push the code and a matching version tag:
+After reviewing your changes, run one command from the repository:
 
 ```sh
-git push origin main
-git tag v0.1.4
-git push origin v0.1.4
+npm run release:patch  # 0.1.4 -> 0.1.5: fixes and small changes
+npm run release:minor  # 0.1.4 -> 0.2.0: new features
+npm run release:major  # 0.1.4 -> 1.0.0: major changes
 ```
 
-For a later release:
+Choose one command. Each updates all app version files, stages **all unignored working changes**, creates a `Release vX.Y.Z` commit and matching tag, and pushes both to `origin` atomically. The pushed tag starts GitHub Actions; the command finishes before the build and publication complete. The publisher signing secret above must already be configured.
+
+Run from `main`. The command checks version consistency, rejects existing tags, and fetches `origin/main` to ensure your branch is up to date before changing files. It supports Git on PATH and standard Git for Windows installations. It never force-pushes. If the final push fails, it keeps the local release commit/tag and prints the push command to retry after fixing the error; do not rerun the version bump for the same release.
+
+For a specific version or a manually reviewed release commit, the individual steps remain available:
 
 ```sh
 npm run release:version -- 0.1.5

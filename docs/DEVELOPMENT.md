@@ -18,7 +18,9 @@ TURSO_DATABASE_URL=libsql://your-database-your-org.turso.io
 TURSO_AUTH_TOKEN=your-database-token
 ```
 
-Restart the app after changing these settings. `npm run dev` and `npm start` read the repository’s `.env`. Installed Windows apps can read `%APPDATA%\com.betterchat.desktop\database.env`. Environment variables take precedence.
+Users can open **Setup** in the sidebar at any time to edit tunnel and Turso credentials. Saving Turso credentials refreshes the workspace immediately. The token is encrypted for the Windows account in the app configuration directory; saved in-app credentials take precedence over environment configuration.
+
+For development, `npm run dev` and `npm start` read the repository’s `.env`. Installed Windows apps can read `%APPDATA%\com.betterchat.desktop\database.env`. Environment variables take precedence over `.env` files; credentials saved in Setup take precedence over both.
 
 The schema is applied on first connection. Workspace storage requires a network connection. BetterChat projects are separate from ChatGPT’s own projects. Chat placements store the conversation ID, title, link, and destination. Conversations stay in ChatGPT.
 

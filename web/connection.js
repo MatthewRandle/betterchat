@@ -1,4 +1,4 @@
-export function createConnectionUI({ invoke, navigate, state }) {
+export function createConnectionUI({ invoke, navigate, state, refreshWorkspace }) {
   const $ = id => document.getElementById(id);
   let status = null;
   let busy = false;
@@ -16,6 +16,7 @@ export function createConnectionUI({ invoke, navigate, state }) {
     $('connection-key').required = !status.hasSavedKey;
     $('connection-chatgpt').disabled = busy || !status.ready;
     $('connection-save').disabled = busy || !status.bundled;
+    $('database-save').disabled = busy;
     $('connection-retry').hidden = !status.configured;
     $('connection-retry').disabled = busy;
     $('connection-disconnect').hidden = !status.configured || !status.enabled;
@@ -41,6 +42,15 @@ export function createConnectionUI({ invoke, navigate, state }) {
     await navigate('projects');
     $('connection-error').textContent = ''; $('connection-copy-message').textContent = '';
     $('connection-key').value = '';
+    $('database-token').value = '';
+    $('database-message').textContent = '';
+    $('database-error').textContent = '';
+    try {
+      const database = await call('database_status');
+      $('database-url').value = database.url;
+      $('database-token').required = !database.hasSavedToken;
+      $('database-token').placeholder = database.hasSavedToken ? 'Token saved securely · leave blank to keep it' : 'Paste your read/write auth token';
+    } catch (value) { $('database-error').textContent = String(value?.message ?? value); }
     await refresh();
     $('connection-tunnel').value = status?.tunnelId ?? '';
     if (!$('mcp-info').open) $('mcp-info').showModal();
@@ -58,8 +68,24 @@ export function createConnectionUI({ invoke, navigate, state }) {
   $('mcp-info').addEventListener('cancel', event => { if (busy) event.preventDefault(); });
   $('mcp-info').addEventListener('close', () => {
     $('connection-key').value = '';
+    $('database-token').value = '';
     try { localStorage.setItem('betterchat.connectionSetupSeen', '1'); } catch { /* Optional local preference. */ }
     navigate(previousView);
+  });
+  $('database-form').addEventListener('submit', async event => {
+    event.preventDefault(); if (busy) return;
+    busy = true; render();
+    $('database-error').textContent = ''; $('database-message').textContent = '';
+    try {
+      const database = await call('save_database', { url: $('database-url').value.trim(), token: $('database-token').value });
+      $('database-token').value = '';
+      $('database-token').required = !database.hasSavedToken;
+      $('database-token').placeholder = 'Token saved securely · leave blank to keep it';
+      await refreshWorkspace();
+      $('database-message').textContent = state.stale ? 'Credentials saved. Connection needs attention.' : 'Turso connected. Workspace refreshed.';
+      if (state.stale) $('database-error').textContent = state.error;
+    } catch (value) { $('database-error').textContent = String(value?.message ?? value); }
+    finally { busy = false; render(); }
   });
   $('connection-form').addEventListener('submit', async event => {
     event.preventDefault(); if (busy) return;
@@ -81,7 +107,7 @@ export function createConnectionUI({ invoke, navigate, state }) {
     try { $('connection-notice-text').textContent = (await call('licenses')).text; } catch (value) { error(value); }
   });
   setInterval(() => { if (document.visibilityState === 'visible') refresh(); }, 2000);
-  return { initialize: async () => {
+  return { open, initialize: async () => {
     await refresh();
     let seen = false; try { seen = localStorage.getItem('betterchat.connectionSetupSeen') === '1'; } catch { /* Optional preference. */ }
     if (status && !status.configured && !seen && !document.querySelector('dialog[open]')) await open();

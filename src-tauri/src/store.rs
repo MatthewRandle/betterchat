@@ -8,6 +8,61 @@ pub struct Store {
     connection: Mutex<Option<Repository>>,
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SavedDatabase {
+    url: String,
+    credential: Vec<u8>,
+}
+
+#[cfg(all(test, windows))]
+mod database_settings_tests {
+    use super::*;
+
+    #[test]
+    fn database_credentials_persist_encrypted_and_can_keep_the_saved_token() {
+        tauri::async_runtime::block_on(async {
+            let directory =
+                std::env::temp_dir().join(format!("betterchat-settings-{}", uuid::Uuid::new_v4()));
+            let paths = vec![directory.join("database.env")];
+            let store = Store::new(paths.clone());
+            let token = "synthetic-turso-token-for-settings-test";
+            assert!(store
+                .save_database("http://example.com", token)
+                .await
+                .is_err());
+            assert!(store
+                .save_database("libsql://example.turso.io?token=secret", token)
+                .await
+                .is_err());
+            let status = store
+                .save_database("libsql://example.turso.io", token)
+                .await
+                .unwrap();
+            assert_eq!(status["hasSavedToken"], true);
+            assert!(!status.to_string().contains(token));
+            let bytes = std::fs::read(directory.join("database.json")).unwrap();
+            assert!(!bytes
+                .windows(token.len())
+                .any(|part| part == token.as_bytes()));
+            let reopened = Store::new(paths);
+            assert_eq!(reopened.settings().unwrap()["TURSO_AUTH_TOKEN"], token);
+            reopened
+                .save_database("libsql://replacement.turso.io", "")
+                .await
+                .unwrap();
+            let settings = reopened.settings().unwrap();
+            assert_eq!(
+                settings["TURSO_DATABASE_URL"],
+                "libsql://replacement.turso.io"
+            );
+            assert_eq!(settings["TURSO_AUTH_TOKEN"], token);
+            std::fs::remove_file(directory.join("database.json")).unwrap();
+            std::fs::remove_dir(directory).unwrap();
+        });
+    }
+}
+
 #[cfg(test)]
 mod live_tests {
     use super::*;
@@ -304,14 +359,91 @@ impl Store {
                 settings.insert(key, value);
             }
         }
+        if let Some(path) = self.database_settings_path() {
+            match std::fs::read(path) {
+                Ok(bytes) => {
+                    let saved: SavedDatabase = serde_json::from_slice(&bytes)
+                        .map_err(|_| "Could not read saved Turso settings.")?;
+                    settings.insert("TURSO_DATABASE_URL".into(), saved.url);
+                    settings.insert(
+                        "TURSO_AUTH_TOKEN".into(),
+                        crate::credentials::unseal(&saved.credential)?,
+                    );
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => return Err("Could not read saved Turso settings.".into()),
+            }
+        }
         Ok(settings)
+    }
+
+    fn database_settings_path(&self) -> Option<PathBuf> {
+        self.config_paths
+            .first()?
+            .parent()
+            .map(|path| path.join("database.json"))
+    }
+
+    pub fn database_status(&self) -> Result<serde_json::Value, String> {
+        let settings = self.settings()?;
+        Ok(serde_json::json!({
+            "url": settings.get("TURSO_DATABASE_URL").cloned().unwrap_or_default(),
+            "hasSavedToken": settings.get("TURSO_AUTH_TOKEN").is_some_and(|token| !token.trim().is_empty())
+        }))
+    }
+
+    pub async fn save_database(&self, url: &str, token: &str) -> Result<serde_json::Value, String> {
+        let url = url.trim();
+        let parsed = tauri::Url::parse(url).map_err(|_| "Enter a valid Turso database URL.")?;
+        if !matches!(parsed.scheme(), "libsql" | "https")
+            || parsed.host_str().is_none()
+            || !parsed.username().is_empty()
+            || parsed.password().is_some()
+            || parsed.query().is_some()
+            || parsed.fragment().is_some()
+        {
+            return Err(
+                "Use a libsql:// or https:// Turso database URL without embedded credentials."
+                    .into(),
+            );
+        }
+        let mut connection = self.connection.lock().await;
+        let token = if token.trim().is_empty() {
+            self.settings()?
+                .remove("TURSO_AUTH_TOKEN")
+                .unwrap_or_default()
+        } else {
+            token.trim().to_string()
+        };
+        if token.is_empty() || token.len() > 16384 || token.chars().any(char::is_control) {
+            return Err("Enter a valid Turso read/write auth token.".into());
+        }
+        let saved = SavedDatabase {
+            url: url.into(),
+            credential: crate::credentials::seal(&token)?,
+        };
+        let path = self
+            .database_settings_path()
+            .ok_or("Database settings location is missing.")?;
+        std::fs::create_dir_all(path.parent().unwrap())
+            .map_err(|_| "Could not create Turso settings.")?;
+        let temporary = path.with_file_name(format!("database-{}.tmp", uuid::Uuid::new_v4()));
+        let bytes = serde_json::to_vec(&saved).map_err(|_| "Could not encode Turso settings.")?;
+        let result =
+            std::fs::write(&temporary, bytes).and_then(|_| std::fs::rename(&temporary, &path));
+        if result.is_err() {
+            let _ = std::fs::remove_file(temporary);
+            return Err("Could not save Turso settings.".into());
+        }
+        *connection = None;
+        self.database_status()
     }
 
     async fn connect(&self) -> Result<Repository, String> {
         let settings = self.settings()?;
         let setting = |key: &str| settings.get(key).cloned().filter(|s| !s.trim().is_empty());
         let missing =
-            "Connect Turso: set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in .env, then click Retry.";
+            "Connect Turso: open Setup and enter your database URL and read/write auth token.";
         let url = setting("TURSO_DATABASE_URL").ok_or(missing)?;
         let token = setting("TURSO_AUTH_TOKEN").ok_or(missing)?;
         let parsed = tauri::Url::parse(&url).map_err(|_| "Invalid TURSO_DATABASE_URL.")?;

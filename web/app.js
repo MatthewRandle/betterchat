@@ -14,7 +14,7 @@ state.treeInitialized = false;
 state.tasks = [];
 state.activeTaskId = null;
 const taskUI = createTaskUI({ state, invoke, el, button, render, refresh, navigate, select, setCurrentProject });
-const connectionUI = createConnectionUI({ state, invoke, navigate });
+const connectionUI = createConnectionUI({ state, invoke, navigate, refreshWorkspace: refresh });
 const updateUI = createUpdateUI({ state, invoke, navigate });
 
 function setCurrentProject(id) {
@@ -157,7 +157,7 @@ function renderContent() {
     if (state.busy && !state.loaded) root.append(el('p', 'empty-state', 'Loading your workspace from Turso…'));
     else if (!state.loaded) {
       const empty = el('div', 'empty-state');
-      empty.append(el('div', 'empty-icon', '▦'), el('h2', '', 'Connect your workspace'), el('p', '', 'Add your Turso connection details to start organising projects.'), button('Retry connection', 'button subtle', refresh));
+      empty.append(el('div', 'empty-icon', '▦'), el('h2', '', 'Connect your workspace'), el('p', '', 'Add your Turso connection details to start organising projects.'), button('Open setup', 'button primary', () => connectionUI.open()), button('Retry connection', 'button subtle', refresh));
       root.append(empty);
     } else if (!state.projects.length) {
       const empty = el('div', 'empty-state');
