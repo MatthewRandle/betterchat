@@ -52,3 +52,5 @@ npm run release:manifest
 The feed is `https://github.com/MatthewRandle/betterchat/releases/latest/download/latest.json`. Before the first release is published, a manual check will report that the service is unavailable; the app remains usable and retries on the normal schedule. A failed check or download never installs anything. Production accepts HTTPS downloads only and cannot use the debug test endpoint or test publisher override.
 
 This first workflow publishes Windows x64 NSIS installers. Other platforms need their own native build jobs and feed entries. Debug builds do not check automatically. Setting `BETTERCHAT_DISABLE_UPDATE_CHECKS=1` disables scheduled checks for development and isolated tests; manual checks remain available.
+
+Release builds remap the build machine's home/workspace paths and use a filename-only Windows PDB reference, keeping personal build paths out of distributed executables. Only the installer, its public signature, and the update manifest are uploaded; environment files, signing keys, browser profiles, caches, debug symbols, and test results are excluded from Git and release assets.

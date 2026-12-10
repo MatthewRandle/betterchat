@@ -14,3 +14,9 @@ playwright-report/
 src-tauri/binaries/
 third-party/tunnel-client/THIRD_PARTY_LICENSES.txt
 .updates/
+*.key
+*.pem
+*.p12
+*.pfx
+database.env
+connection.json
