@@ -2,6 +2,7 @@ import { descendants, folderPath } from './tree.js';
 import { renderProjectTree } from './sidebar.js';
 import { createTaskUI } from './tasks.js';
 import { createConnectionUI } from './connection.js';
+import { createUpdateUI } from './updates.js';
 
 const $ = id => document.getElementById(id);
 const state = { projects: [], folders: [], chats: [], projectId: null, folderId: null, view: 'chat', loaded: false, busy: false, stale: false, expanded: new Set(), error: '', message: '' };
@@ -14,6 +15,7 @@ state.tasks = [];
 state.activeTaskId = null;
 const taskUI = createTaskUI({ state, invoke, el, button, render, refresh, navigate, select, setCurrentProject });
 const connectionUI = createConnectionUI({ state, invoke, navigate });
+const updateUI = createUpdateUI({ state, invoke, navigate });
 
 function setCurrentProject(id) {
   const changed = state.currentProjectId !== id || !state.treeInitialized;
@@ -464,6 +466,7 @@ window.addEventListener('betterchat-move-chat', event => {
   if (event.detail?.url && typeof event.detail.title === 'string') beginChatMove(event.detail);
 });
 render();
+updateUI.initialize();
 refresh().then(() => connectionUI.initialize());
 // MCP writes can arrive while the user is in the website. Refresh without
 // interrupting an open editor or picker; no transcript scraping is involved.

@@ -25,6 +25,7 @@
       <div id="sidebar-notice" class="sidebar-notice" role="status" hidden></div>
       <div class="tree-scroll"><div id="project-tree" class="project-tree" role="tree" aria-label="Project files"></div><p id="tree-empty" class="sidebar-hint" hidden></p></div>
       <div class="sidebar-footer"><button id="chat-nav" class="sidebar-chat" aria-label="ChatGPT" aria-pressed="true"><span aria-hidden="true">◌</span> ChatGPT</button><span id="connection-label" class="sr-only" aria-live="polite">Turso workspace</span><button id="mcp-connection" class="sidebar-chat" title="MCP connection">MCP</button><button id="sidebar-refresh" class="icon-button" aria-label="Refresh projects" title="Refresh projects">↻</button></div>
+      <div class="update-strip"><button id="updates-open" aria-label="Updates"><span id="update-version">BetterChat</span><span id="update-caption">Updates</span></button></div>
     </aside>
     <main id="workspace" class="workspace" hidden>
       <header class="page-top"><span>WORKSPACE</span><button id="refresh" class="button subtle">↻ Refresh</button></header>
@@ -100,6 +101,17 @@
       <p id="connection-error" class="form-error" role="alert"></p>
       <div class="connection-controls"><button type="button" id="connection-retry" class="button subtle small" hidden>Retry connection</button><button type="button" id="connection-disconnect" class="button subtle small" hidden>Disconnect</button><button type="button" id="connection-forget" class="button subtle small" hidden>Forget saved key</button><button type="button" id="connection-later" class="button subtle small">Done / set up later</button></div>
       <details id="connection-notices"><summary>Open-source notices</summary><pre id="connection-notice-text" class="connection-notices"></pre></details>
+    </dialog>
+    <dialog id="app-updates" aria-labelledby="updates-title">
+      <div class="dialog-heading"><h2 id="updates-title">BetterChat updates</h2><button type="button" id="update-close" class="icon-button" aria-label="Close updates">×</button></div>
+      <p class="muted">Installed version: <span id="update-current"></span></p>
+      <strong id="update-state" role="status" aria-live="polite">Automatic updates</strong>
+      <p id="update-message" class="muted"></p>
+      <progress id="update-progress" aria-label="Update download progress" hidden></progress>
+      <pre id="update-notes" class="task-text update-notes" hidden></pre>
+      <p id="update-error" class="form-error" role="alert"></p>
+      <p id="update-restart-note" class="muted" hidden>BetterChat will close and reopen. Finish your current message or save any drafts before restarting.</p>
+      <div class="dialog-actions"><button id="update-later" class="button subtle">Later</button><button id="update-check" class="button primary">Check again</button><button id="update-install" class="button primary" hidden>Restart and update</button></div>
     </dialog>
   </body>
 </html>

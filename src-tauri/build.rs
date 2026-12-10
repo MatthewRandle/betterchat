@@ -17,6 +17,7 @@ fn main() {
             "task_handoff_result",
             "mcp_status",
             "connection_command",
+            "update_command",
         ]),
     ))
     .expect("Failed to build BetterChat permissions");

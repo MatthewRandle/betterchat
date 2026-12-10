@@ -48,6 +48,12 @@ BetterChat now includes an MCP server that starts with the app. An AI connected 
 
 The Windows app includes the official tunnel client inside its executable. First-run setup (or the **MCP** button) guides you through authorizing a tunnel, saving its details securely, and enabling it in ChatGPT. No separate client download, terminal, or tunnel `.env` configuration is needed. The helper starts and stops with BetterChat; saved keys are encrypted for your Windows account. See [connection setup and task workflow](docs/MCP.md) for account requirements and verification.
 
+## Automatic updates
+
+The updater-enabled version is **0.1.1**. Installed apps check GitHub Releases automatically, download newer versions in the background, and offer **Restart and update** when the signed package is ready. Users can keep chatting until they choose to restart. The **Updates** control in the sidebar provides a manual check and progress. Existing 0.1.0 users need to install 0.1.1 once.
+
+Version tags trigger the Windows release workflow. See [publisher setup and release instructions](docs/UPDATES.md) for the signing key, GitHub secret, version bump command, and publishing process. Update packages include the bundled tunnel helper. Ordinary local edits and untagged commits do not publish a release.
+
 ## Build and check
 
 ```sh

@@ -14,7 +14,14 @@ async function workspace(page, { failFirstLoad = false, firstConnection = false 
   const taskDetails = new Map();
   let connection = { bundled: true, version: '0.0.22', configured: !firstConnection, tunnelId: firstConnection ? '' : 'tunnel_0123456789abcdef0123456789abcdef', hasSavedKey: !firstConnection, enabled: !firstConnection, state: firstConnection ? 'not_configured' : 'ready', ready: !firstConnection, message: firstConnection ? 'The connection helper is included.' : 'Tunnel ready.' };
   const connectionCalls = [];
+  const updates = { failure: false, checks: 0, installs: 0, polls: 0, status: { currentVersion: '0.1.1', availableVersion: null, state: 'idle', downloadedBytes: 0, totalBytes: null, releaseNotes: '', message: 'Updates install when you choose to restart.', error: null } };
   await page.exposeFunction('nativeInvoke', (command, args) => {
+    if (command === 'update_command') {
+      if (args.action === 'check') { updates.checks++; updates.polls = 0; updates.status = { ...updates.status, state: updates.failure ? 'error' : 'downloading', availableVersion: '0.1.2', downloadedBytes: 50, totalBytes: 100, error: updates.failure ? 'Could not check for updates. Try again later.' : null }; }
+      if (args.action === 'status' && updates.status.state === 'downloading' && ++updates.polls > 1) updates.status = { ...updates.status, state: 'ready', downloadedBytes: 100, releaseNotes: '<img src=x onerror=alert(1)>\nImproved task context handoffs.', message: 'Update downloaded and verified.' };
+      if (args.action === 'install') { updates.installs++; updates.status = { ...updates.status, state: 'installing' }; }
+      return updates.status;
+    }
     if (command === 'connection_command') {
       connectionCalls.push(args.action === 'save' ? { action: 'save', tunnelId: args.payload.tunnel_id, hadKey: !!args.payload.api_key } : args);
       if (args.action === 'save') {
@@ -81,7 +88,7 @@ async function workspace(page, { failFirstLoad = false, firstConnection = false 
   });
   await page.goto('http://localhost:14399/');
   if (!firstConnection) await page.locator('#project-browser').click();
-  return { db, visibility, connectionCalls };
+  return { db, visibility, connectionCalls, updates };
 }
 
 async function create(page, kind, name) {
@@ -185,6 +192,37 @@ test('first-run connection setup saves credentials, checks readiness, and suppor
   await page.getByRole('button', { name: 'Done / set up later', exact: true }).click();
   await expect(page.locator('#mcp-info')).not.toBeVisible();
   expect(visibility.at(-1)).toBe(true);
+  db.close();
+});
+
+test('updates download without installing until the user explicitly chooses to restart', async ({ page }) => {
+  const { db, updates } = await workspace(page);
+  await page.getByRole('button', { name: 'Updates', exact: true }).click();
+  await expect(page.getByRole('progressbar', { name: 'Update download progress' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Restart and update', exact: true })).toBeVisible();
+  expect(updates.installs).toBe(0);
+  await expect(page.locator('#update-notes')).toContainText('<img src=x onerror=alert(1)>');
+  await expect(page.locator('#update-notes img')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Later', exact: true }).click();
+  await expect(page.locator('#app-updates')).not.toBeVisible();
+  expect(updates.installs).toBe(0);
+  await page.getByRole('button', { name: 'Updates', exact: true }).click();
+  await expect(page.locator('#update-restart-note')).toContainText('save any drafts');
+  await page.getByRole('button', { name: 'Restart and update', exact: true }).click();
+  expect(updates.installs).toBe(1);
+  db.close();
+});
+
+test('failed update checks can be retried without affecting workspace data', async ({ page }) => {
+  const { db, updates } = await workspace(page);
+  updates.failure = true;
+  await page.getByRole('button', { name: 'Updates', exact: true }).click();
+  await expect(page.locator('#update-error')).toContainText('Try again later');
+  await expect(page.getByRole('button', { name: 'Restart and update', exact: true })).toBeHidden();
+  updates.failure = false;
+  await page.getByRole('button', { name: 'Check again', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Restart and update', exact: true })).toBeVisible();
+  expect(updates.installs).toBe(0);
   db.close();
 });
 

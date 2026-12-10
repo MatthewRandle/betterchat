@@ -13,3 +13,4 @@ test-results/
 playwright-report/
 src-tauri/binaries/
 third-party/tunnel-client/THIRD_PARTY_LICENSES.txt
+.updates/

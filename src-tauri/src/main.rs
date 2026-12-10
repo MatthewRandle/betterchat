@@ -9,6 +9,7 @@ mod mcp;
 mod store;
 mod task_windows;
 mod tasks;
+mod updates;
 
 use std::sync::Arc;
 use store::{Change, Store, Workspace};
@@ -305,6 +306,25 @@ async fn open_chat(
         .map_err(|_| "Could not focus ChatGPT.".into())
 }
 
+#[tauri::command]
+async fn update_command(
+    webview: Webview,
+    app: tauri::AppHandle,
+    updates: tauri::State<'_, Arc<updates::Updates>>,
+    action: String,
+) -> Result<updates::UpdateStatus, String> {
+    trusted_workspace(&webview)?;
+    match action.as_str() {
+        "status" => Ok(updates.status()),
+        "check" => Ok(updates.check(app)),
+        "install" => {
+            updates.install(&app).await?;
+            Ok(updates.status())
+        }
+        _ => Err("Unknown update action.".into()),
+    }
+}
+
 fn resize_chat(app: &tauri::AppHandle) -> tauri::Result<()> {
     if let (Some(window), Some(chat)) = (app.get_window("main"), app.get_webview("chatgpt")) {
         let size = window
@@ -336,6 +356,7 @@ async fn show_chat(webview: Webview, app: tauri::AppHandle, visible: bool) -> Re
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             load_workspace,
             change_workspace,
@@ -348,7 +369,8 @@ fn main() {
             task_handoff,
             task_handoff_result,
             mcp_status,
-            connection_command
+            connection_command,
+            update_command
         ])
         .setup(|app| {
             let config_dir = std::env::var_os("BETTERCHAT_CONFIG_DIR")
@@ -377,10 +399,19 @@ fn main() {
             }
             let connection = connection::Connection::new(config_dir.clone(), executable, &settings);
             let mcp = mcp::McpRuntime::new(connection.clone());
-            mcp.start(store.clone(), config_dir);
+            mcp.start(store.clone(), config_dir.clone());
             app.manage(store);
             app.manage(mcp);
             app.manage(connection);
+            let update_cache = if cfg!(debug_assertions) {
+                config_dir.join("updates")
+            } else {
+                app.path().app_cache_dir()?.join("updates")
+            };
+            let updates =
+                updates::Updates::new(app.package_info().version.to_string(), update_cache);
+            updates.start(app.handle().clone());
+            app.manage(updates);
             app.manage(task_windows::TaskWindows::default());
             let main = app
                 .get_webview_window("main")

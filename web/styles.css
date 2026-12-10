@@ -139,5 +139,9 @@ dialog details { margin-top: 22px; } dialog summary { cursor: pointer; font-size
 .connection-step label { margin-top: 12px; }.connection-controls { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 16px; }
 .connection-active { color: #b6efc9; }
 .connection-notices { max-height: 240px; overflow: auto; white-space: pre-wrap; font: 10px/1.6 monospace; color: #aebcb4; }
+.update-strip { margin: 8px 12px 0; }
+.update-strip button { display: flex; justify-content: space-between; gap: 9px; width: 100%; border: 0; border-radius: 5px; padding: 7px; background: transparent; color: #87998d; font-size: 10px; text-align: left; }
+.update-strip button:hover { background: #29362d; }.update-strip button.update-ready { background: #294634; color: #c2efd2; }
+#update-progress { width: 100%; height: 8px; accent-color: var(--accent); }.update-notes { max-height: 220px; overflow-y: auto; }
 @media (max-width: 1050px) { .content { padding: 36px 28px; } h1 { font-size: 28px; } .heading-row { align-items: flex-start; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
